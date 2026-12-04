@@ -840,6 +840,8 @@ textarea.input {
 
 .play-links .btn {
   flex: 1;
+  padding: 0 10px;
+  min-width: 0;
 }
 
 .tip {
@@ -1442,4 +1444,31 @@ button.cell:active {
   .pgrid.g4 .pcell span {
     font-size: 9pt;
   }
+}
+
+/* ---------- Copy buttons ---------- */
+
+.play-links .btn.is-copied,
+.copy-btn.is-copied {
+  color: var(--on-accent-soft);
+  background: var(--accent-soft);
+  box-shadow: none;
+}
+
+.prow {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  align-items: center;
+  gap: 8px;
+}
+
+.copy-btn {
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
+  color: var(--ink-3);
+}
+
+.chip-toggle span .ic {
+  margin-right: 6px;
 }

@@ -1,14 +1,13 @@
-// Music Bingo song list: famous pop hits, 1980 to 2019.
+// Music Bingo song lists: famous hits, 1980 to 2019. [title, artist, year]
 //
-// IMPORTANT: this list is APPEND ONLY. Cards are rebuilt on every phone from
-// the game code, so every phone must see the same songs in the same order.
-// Never reorder or remove a song. To add songs, put them at the end with
-// v: 2 (or the next number) and bump DATA_VERSION, so older game codes still
-// produce the same cards. [title, artist, year, v?]
+// Cards are rebuilt on every phone from the game code, so every phone must
+// have exactly the same lists. Whenever you add, remove or swap a song, bump
+// DATA_VERSION (1 to 7, then back to 1): phones with a different list are
+// told to reload instead of quietly getting different cards.
 (() => {
-const DATA_VERSION = 1;
+const DATA_VERSION = 2;
 
-const RAW = [
+const INTERNATIONAL = [
   // ---------- 1980s ----------
   ["Billie Jean", "Michael Jackson", 1983],
   ["Beat It", "Michael Jackson", 1983],
@@ -228,6 +227,82 @@ const RAW = [
   ["Let Her Go", "Passenger", 2012],
 ];
 
+const ITALIAN = [
+  // ---------- 1980s ----------
+  ["L'italiano", "Toto Cutugno", 1983],
+  ["Vita spericolata", "Vasco Rossi", 1983],
+  ["Sarà perché ti amo", "Ricchi e Poveri", 1981],
+  ["Felicità", "Al Bano & Romina Power", 1982],
+  ["Caruso", "Lucio Dalla", 1986],
+  ["Notte prima degli esami", "Antonello Venditti", 1984],
+  ["Centro di gravità permanente", "Franco Battiato", 1981],
+  ["Maledetta primavera", "Loretta Goggi", 1981],
+  ["Adesso tu", "Eros Ramazzotti", 1986],
+  ["Bello e impossibile", "Gianna Nannini", 1986],
+  ["Vacanze romane", "Matia Bazar", 1983],
+  ["Un'estate al mare", "Giuni Russo", 1982],
+  ["Si può dare di più", "Gianni Morandi, Enrico Ruggeri & Umberto Tozzi", 1987],
+  ["La donna cannone", "Francesco De Gregori", 1983],
+  ["Bella d'estate", "Mango", 1987],
+
+  // ---------- 1990s ----------
+  ["Hanno ucciso l'Uomo Ragno", "883", 1992],
+  ["La solitudine", "Laura Pausini", 1993],
+  ["Con te partirò", "Andrea Bocelli", 1995],
+  ["Più bella cosa", "Eros Ramazzotti", 1996],
+  ["Sally", "Vasco Rossi", 1996],
+  ["Penso positivo", "Jovanotti", 1994],
+  ["50 Special", "Lùnapop", 1999],
+  ["Laura non c'è", "Nek", 1997],
+  ["Certe notti", "Ligabue", 1995],
+  ["Mare mare", "Luca Carboni", 1992],
+  ["Uomini soli", "Pooh", 1990],
+  ["Vattene amore", "Mietta & Amedeo Minghi", 1990],
+  ["Fiumi di parole", "Jalisse", 1997],
+  ["La terra dei cachi", "Elio e le Storie Tese", 1996],
+  ["L'emozione non ha voce", "Adriano Celentano", 1999],
+
+  // ---------- 2000s ----------
+  ["Tre parole", "Valeria Rossi", 2001],
+  ["Qualcosa di grande", "Lùnapop", 2000],
+  ["Perdono", "Tiziano Ferro", 2001],
+  ["Mi fido di te", "Jovanotti", 2005],
+  ["Sei nell'anima", "Gianna Nannini", 2006],
+  ["Salirò", "Daniele Silvestri", 2002],
+  ["Un senso", "Vasco Rossi", 2004],
+  ["Ti regalerò una rosa", "Simone Cristicchi", 2007],
+  ["Mentre tutto scorre", "Negramaro", 2005],
+  ["Sincerità", "Arisa", 2009],
+  ["Gocce di memoria", "Giorgia", 2003],
+  ["Luce (Tramonti a nord est)", "Elisa", 2001],
+  ["Svegliarsi la mattina", "Zero Assoluto", 2005],
+  ["Dedicato a te", "Le Vibrazioni", 2003],
+  ["Mary", "Gemelli DiVersi", 2002],
+
+  // ---------- 2010s ----------
+  ["Andiamo a comandare", "Fabio Rovazzi", 2016],
+  ["Occidentali's Karma", "Francesco Gabbani", 2017],
+  ["Soldi", "Mahmood", 2019],
+  ["Roma-Bangkok", "Baby K feat. Giusy Ferreri", 2015],
+  ["Vorrei ma non posto", "J-Ax & Fedez", 2016],
+  ["Riccione", "Thegiornalisti", 2017],
+  ["Amore e capoeira", "Takagi & Ketra feat. Giusy Ferreri & Sean Kingston", 2018],
+  ["Grande amore", "Il Volo", 2015],
+  ["La notte", "Arisa", 2012],
+  ["L'essenziale", "Marco Mengoni", 2013],
+  ["Non mi avete fatto niente", "Ermal Meta & Fabrizio Moro", 2018],
+  ["Una vita in vacanza", "Lo Stato Sociale", 2018],
+  ["Mambo salentino", "Boomdabash & Alessandra Amoroso", 2019],
+  ["L'estate addosso", "Jovanotti", 2015],
+  ["I tuoi particolari", "Ultimo", 2019],
+];
+
+// Song sets: a game can use one or both. Bit values are part of the game code.
+const SETS = [
+  { id: 0, bit: 1, label: "International", raw: INTERNATIONAL },
+  { id: 1, bit: 2, label: "Italian", raw: ITALIAN },
+];
+
 const DECADES = [
   { id: 0, from: 1980, label: "80s" },
   { id: 1, from: 1990, label: "90s" },
@@ -235,14 +310,15 @@ const DECADES = [
   { id: 3, from: 2010, label: "2010s" },
 ];
 
-const SONGS = RAW.map(([title, artist, year, v = 1], id) => ({
-  id,
-  title,
-  artist,
-  year,
-  v,
-  decade: Math.min(3, Math.max(0, Math.floor((year - 1980) / 10))),
-}));
+const SONGS = SETS.flatMap((set) =>
+  set.raw.map(([title, artist, year]) => ({
+    title,
+    artist,
+    year,
+    set: set.id,
+    decade: Math.min(3, Math.max(0, Math.floor((year - 1980) / 10))),
+  }))
+).map((song, id) => ({ id, ...song }));
 
-window.MB_DATA = { DATA_VERSION, DECADES, SONGS };
+window.MB_DATA = { DATA_VERSION, DECADES, SETS: SETS.map(({ raw, ...set }) => set), SONGS };
 })();

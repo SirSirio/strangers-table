@@ -1,6 +1,6 @@
 (() => {
 const { icon } = window.STIcons;
-const { DATA_VERSION, DECADES, SONGS } = window.MB_DATA;
+const { DATA_VERSION, DECADES, SETS, SONGS } = window.MB_DATA;
 
 const KEY_HOST = "st.mb.host.v1";
 const KEY_CARD = "st.mb.card.v1";
@@ -79,11 +79,12 @@ function listWords(words) {
 }
 
 /* ---------- Game codes ----------
-   4 characters = 20 bits: decades (4), card size (1), song list version (3), seed (12).
+   4 characters = 20 bits: decades (4), card size (1), song list version (3),
+   song sets (2: international, Italian), seed (10).
    Everything a phone needs to rebuild any card is inside the code, so it works offline. */
 
-function encodeCode({ mask, size, ver, seed }) {
-  let n = (seed << 8) | (ver << 5) | ((size === 4 ? 1 : 0) << 4) | mask;
+function encodeCode({ mask, size, ver, sets, seed }) {
+  let n = (seed << 10) | (sets << 8) | (ver << 5) | ((size === 4 ? 1 : 0) << 4) | mask;
   let s = "";
   for (let i = 0; i < 4; i++) {
     s = ALPHA[n & 31] + s;
@@ -105,19 +106,24 @@ function decodeCode(input) {
   const mask = n & 15;
   const size = (n >> 4) & 1 ? 4 : 5;
   const ver = (n >> 5) & 7;
-  const seed = n >>> 8;
-  if (!mask || !ver) return { error: "That's not a game code. Check it with the host." };
-  if (ver > DATA_VERSION) {
-    return { error: "That code doesn't match a game. Check it with the host. If it's right, reload this page with internet to get the latest songs." };
+  const sets = (n >> 8) & 3;
+  const seed = n >>> 10;
+  if (!mask || !ver || !sets) return { error: "That's not a game code. Check it with the host." };
+  if (ver !== DATA_VERSION) {
+    // Different song lists would mean different cards, so never guess.
+    return { error: "That code doesn't match this version of the game. Check it with the host. If it's right, both of you reload this page with internet, and the host starts a new game." };
   }
-  return { code: s, mask, size, ver, seed };
+  return { code: s, mask, size, ver, sets, seed };
 }
 
 const decadesOf = (mask) => DECADES.filter((d) => mask & (1 << d.id));
 const decadeLabel = (mask) => listWords(decadesOf(mask).map((d) => d.label));
-const poolFor = (g) => SONGS.filter((s) => g.mask & (1 << s.decade) && s.v <= g.ver);
+const setLabel = (sets) => SETS.filter((t) => sets & t.bit).map((t) => t.label).join(" + ");
+const mixLabel = (g) => `${setLabel(g.sets)}, ${decadeLabel(g.mask)}`;
+const inSets = (s, sets) => sets & SETS[s.set].bit;
+const poolFor = (g) => SONGS.filter((s) => g.mask & (1 << s.decade) && inSets(s, g.sets));
+const songsNeeded = (size) => (size === 5 ? 24 : 16);
 const cellCount = (size) => size * size;
-const freeCell = (size) => (size === 5 ? 12 : -1);
 
 // Card cells: song ids, with null for the free space in the middle of a 5x5 card.
 function buildCard(g, cardNo) {
@@ -177,8 +183,8 @@ if (card && decodeCode(card.code).error) card = null;
 let view = "intro"; // intro | setup | share | call | check | end | print | join | card
 const ui = {
   mask: 15,
+  sets: 1,
   size: 5,
-  setupError: "",
   joinCode: "",
   joinError: "",
   checkNo: "",
@@ -194,9 +200,9 @@ const hostGame = () => ({ ...decodeCode(host.code) });
 const called = () => host.order.slice(0, host.pos);
 const current = () => (host.pos ? SONGS[host.order[host.pos - 1]] : null);
 
-function newHost(mask, size) {
-  const seed = Math.floor(Math.random() * 4096);
-  const code = encodeCode({ mask, size, ver: DATA_VERSION, seed });
+function newHost(mask, sets, size) {
+  const seed = Math.floor(Math.random() * 1024);
+  const code = encodeCode({ mask, size, ver: DATA_VERSION, sets, seed });
   const g = decodeCode(code);
   host = {
     code,
@@ -315,11 +321,11 @@ function renderIntro() {
   const hosting = host && !host.done;
   return `
     <h1 class="title">Music Bingo</h1>
-    <p class="lede">One phone plays DJ. Everyone else gets a card full of pop hits from the 80s to the 2010s. Hear it, find it, mark it.</p>
+    <p class="lede">One phone plays DJ. Everyone else gets a card full of hits from the 80s to the 2010s, international, Italian or both. Hear it, find it, mark it.</p>
 
     <ol class="steps">
       <li><span class="step-icon">${icon("vinyl-record")}</span>
-        <div><strong>Host a game</strong><p>Pick the decades. You get a 4-letter code for the table.</p></div></li>
+        <div><strong>Host a game</strong><p>Pick the songs and decades. You get a 4-letter code for the table.</p></div></li>
       <li><span class="step-icon">${icon("ticket")}</span>
         <div><strong>Grab a card</strong><p>Everyone opens this page and types the code, or plays on a printed card.</p></div></li>
       <li><span class="step-icon">${icon("speaker-high")}</span>
@@ -349,23 +355,38 @@ function renderIntro() {
 /* ----- Host setup ----- */
 
 function renderSetup() {
-  const g = { mask: ui.mask, ver: DATA_VERSION };
-  const count = ui.mask ? poolFor(g).length : 0;
+  const count = poolFor({ mask: ui.mask, sets: ui.sets }).length;
+  const need = songsNeeded(ui.size);
+  let note = "";
+  if (!ui.sets) note = "Pick at least one kind of song.";
+  else if (!ui.mask) note = "Pick at least one decade.";
+  else if (count < need) note = `Only ${count} songs: a ${ui.size} × ${ui.size} card needs ${need}. Pick more decades${ui.size === 5 && count >= songsNeeded(4) ? " or a 4 × 4 card" : ""}.`;
   return `
     <h1>Set up the music</h1>
     <p class="hint">You're the DJ. Players join on their own phones with the code you get next, or on printed cards.</p>
 
     <fieldset class="speakers">
+      <legend class="label">Which songs?</legend>
+      <div class="chip-row">
+        ${SETS.map((t) => {
+          const n = SONGS.filter((s) => s.set === t.id).length;
+          return `<label class="chip-toggle"><input type="checkbox" name="set" value="${t.bit}" data-action="set" ${ui.sets & t.bit ? "checked" : ""}>
+            <span>${icon(t.id ? "flag" : "globe")} ${t.label} <small>${n}</small></span></label>`;
+        }).join("")}
+      </div>
+    </fieldset>
+
+    <fieldset class="speakers">
       <legend class="label">Which decades?</legend>
       <div class="chip-row">
         ${DECADES.map((d) => {
-          const n = SONGS.filter((s) => s.decade === d.id && s.v <= DATA_VERSION).length;
+          const n = SONGS.filter((s) => s.decade === d.id && (!ui.sets || inSets(s, ui.sets))).length;
           return `<label class="chip-toggle"><input type="checkbox" name="decade" value="${d.id}" data-action="decade" ${ui.mask & (1 << d.id) ? "checked" : ""}>
             <span>${d.label} <small>${n}</small></span></label>`;
         }).join("")}
       </div>
-      <p class="field-error" role="alert">${esc(ui.setupError)}</p>
-      ${count ? `<p class="helper">${count} songs in the mix.</p>` : ""}
+      <p class="field-error" role="alert">${esc(note)}</p>
+      ${!note ? `<p class="helper">${count} songs in the mix.${count < need * 2 ? " A small mix, so games go fast." : ""}</p>` : ""}
     </fieldset>
 
     <fieldset class="seg">
@@ -382,7 +403,7 @@ function renderSetup() {
     </fieldset>
 
     <div class="actions sticky-actions">
-      <button class="btn btn-primary btn-block" data-action="create" ${ui.mask ? "" : "disabled"}>Get a game code ${icon("arrow-right")}</button>
+      <button class="btn btn-primary btn-block" data-action="create" ${note ? "disabled" : ""}>Get a game code ${icon("arrow-right")}</button>
     </div>`;
 }
 
@@ -395,7 +416,7 @@ function renderShare() {
       <p class="pass-kicker">Everyone, open strangers table, pick Music Bingo, tap Join and type</p>
       <h1 class="code" aria-label="Game code ${esc(host.code.split("").join(" "))}">${esc(host.code)}</h1>
       <ul class="share-meta">
-        <li>${icon("music-notes")} ${esc(decadeLabel(g.mask))}</li>
+        <li>${icon("music-notes")} ${esc(mixLabel(g))}</li>
         <li>${icon("ticket")} ${g.size} × ${g.size} cards</li>
       </ul>
       <p class="share-note">Each phone gets its own card with a number. Write down a winner's number when they shout Bingo, you check it here.</p>
@@ -431,6 +452,7 @@ function renderCall() {
       <div class="play-links">
         <a class="btn btn-ghost btn-sm" href="${songUrl.spotify(song)}" target="_blank" rel="noopener">${icon("spotify-logo")} Spotify</a>
         <a class="btn btn-ghost btn-sm" href="${songUrl.youtube(song)}" target="_blank" rel="noopener">${icon("youtube-logo")} YouTube</a>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="copy" data-id="${song.id}">${icon("copy")} <span>Copy</span></button>
       </div>`
     : `<article class="now now-empty">
         <span class="now-icon">${icon("vinyl-record")}</span>
@@ -466,7 +488,12 @@ function renderCall() {
         ? `<details class="played">
             <summary>Played so far <span>${played.length}</span></summary>
             <ol class="played-list" reversed>
-              ${played.map((s) => `<li><b>${esc(s.title)}</b> <span>${esc(s.artist)}, ${s.year}</span></li>`).join("")}
+              ${played
+                .map(
+                  (s) => `<li><div class="prow"><div><b>${esc(s.title)}</b> <span>${esc(s.artist)}, ${s.year}</span></div>
+                    <button class="icon-btn copy-btn" type="button" data-action="copy" data-id="${s.id}" aria-label="Copy ${esc(s.title)} by ${esc(s.artist)}">${icon("copy")}</button></div></li>`
+                )
+                .join("")}
             </ol>
           </details>`
         : ""
@@ -666,7 +693,7 @@ function renderCard() {
     <h1 class="sr-only">Your bingo card, number ${card.no}</h1>
     <div class="card-head">
       <div class="card-no"><small>Card</small><b>${card.no}</b></div>
-      <div class="card-meta"><span>Game ${esc(card.code)}</span><span>${esc(decadeLabel(g.mask))}</span></div>
+      <div class="card-meta"><span>Game ${esc(card.code)}</span><span>${esc(mixLabel(g))}</span></div>
     </div>
 
     <div class="grid g${g.size} ${p.full ? "is-full" : ""}">
@@ -693,6 +720,30 @@ function renderCard() {
         <button class="btn btn-text" data-action="swap-card">Get a different card</button>
       </div>
     </div>`;
+}
+
+/* ---------- Clipboard (with a fallback for older phones and non-https pages) ---------- */
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;";
+  document.body.append(ta);
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {}
+  ta.remove();
+  return ok;
 }
 
 /* ---------- Confirm dialog ---------- */
@@ -723,10 +774,7 @@ const go = (v, opts) => {
 
 const actions = {
   "go-intro": () => go("intro"),
-  "go-setup": () => {
-    ui.setupError = "";
-    go("setup");
-  },
+  "go-setup": () => go("setup"),
   "go-join": () => {
     ui.joinError = "";
     go("join", { focus: "#join-code" });
@@ -746,15 +794,32 @@ const actions = {
   decade: (el) => {
     const bit = 1 << Number(el.value);
     ui.mask = el.checked ? ui.mask | bit : ui.mask & ~bit;
-    ui.setupError = ui.mask ? "" : "Pick at least one decade.";
     render({ focus: `input[name="decade"][value="${el.value}"]` });
+  },
+  set: (el) => {
+    const bit = Number(el.value);
+    ui.sets = el.checked ? ui.sets | bit : ui.sets & ~bit;
+    render({ focus: `input[name="set"][value="${el.value}"]` });
+  },
+  copy: async (el) => {
+    const s = SONGS[Number(el.dataset.id)];
+    const ok = await copyText(`${s.title} - ${s.artist}`);
+    const label = el.querySelector("span");
+    const before = el.innerHTML;
+    el.innerHTML = label ? `${icon(ok ? "check" : "x")} <span>${ok ? "Copied" : "Can't copy"}</span>` : icon(ok ? "check" : "x");
+    el.classList.toggle("is-copied", ok);
+    clearTimeout(el._t);
+    el._t = setTimeout(() => {
+      el.innerHTML = before;
+      el.classList.remove("is-copied");
+    }, 1600);
   },
   size: (el) => {
     ui.size = Number(el.value);
     render({ focus: `input[name="size"][value="${ui.size}"]` });
   },
   create: async () => {
-    if (!ui.mask) return;
+    if (!ui.mask || !ui.sets || poolFor({ mask: ui.mask, sets: ui.sets }).length < songsNeeded(ui.size)) return;
     if (host && !host.done && host.pos > 0) {
       const ok = await confirmBox({
         title: "Start a new game?",
@@ -763,7 +828,7 @@ const actions = {
       });
       if (!ok) return;
     }
-    newHost(ui.mask, ui.size);
+    newHost(ui.mask, ui.sets, ui.size);
     ui.shareNote = "";
     go("share");
   },
