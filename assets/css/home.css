@@ -297,6 +297,14 @@
   color: var(--ink);
 }
 
+.feature + .feature {
+  margin-top: 16px;
+}
+
+.feature-alt {
+  background: var(--surface-2);
+}
+
 .feature h3 {
   font-size: clamp(2rem, 9vw, 2.8rem);
 }

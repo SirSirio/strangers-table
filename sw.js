@@ -1,6 +1,6 @@
 // Offline support: everything is cached on first visit so games work without Wi-Fi.
 // Bump VERSION whenever you deploy changes, so phones pick up the new files.
-const VERSION = "st-v2";
+const VERSION = "st-v3";
 
 const FILES = [
   "./",
@@ -23,6 +23,11 @@ const FILES = [
   "games/fake-translation/game.css",
   "games/fake-translation/game.js",
   "games/fake-translation/data.js",
+  "games/music-bingo/",
+  "games/music-bingo/index.html",
+  "games/music-bingo/game.css",
+  "games/music-bingo/game.js",
+  "games/music-bingo/data.js",
 ];
 
 self.addEventListener("install", (event) => {

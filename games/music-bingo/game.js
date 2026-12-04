@@ -1,0 +1,980 @@
+(() => {
+const { icon } = window.STIcons;
+const { DATA_VERSION, DECADES, SONGS } = window.MB_DATA;
+
+const KEY_HOST = "st.mb.host.v1";
+const KEY_CARD = "st.mb.card.v1";
+
+const ALPHA = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0, 1, I or O: easy to read out loud
+const PRIZES = [
+  { id: "line", label: "One line", short: "a line" },
+  { id: "full", label: "Full card", short: "a full card" },
+];
+const PRINT_MAX = 60;
+
+/* ---------- Storage (never throws: private mode or full storage just means no saving) ---------- */
+
+const store = {
+  get(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  },
+};
+
+/* ---------- Helpers ---------- */
+
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+function shuffle(arr, rand = Math.random) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Small seeded random generator, so every phone builds the same card from the same code.
+function hashStr(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+function listWords(words) {
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/* ---------- Game codes ----------
+   4 characters = 20 bits: decades (4), card size (1), song list version (3), seed (12).
+   Everything a phone needs to rebuild any card is inside the code, so it works offline. */
+
+function encodeCode({ mask, size, ver, seed }) {
+  let n = (seed << 8) | (ver << 5) | ((size === 4 ? 1 : 0) << 4) | mask;
+  let s = "";
+  for (let i = 0; i < 4; i++) {
+    s = ALPHA[n & 31] + s;
+    n >>>= 5;
+  }
+  return s;
+}
+
+function decodeCode(input) {
+  const s = String(input || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!s) return { error: "Type the 4-character code the host is showing." };
+  if (s.length !== 4) return { error: "Game codes have exactly 4 characters." };
+  let n = 0;
+  for (const ch of s) {
+    const k = ALPHA.indexOf(ch);
+    if (k < 0) return { error: "That's not a game code. Codes never use 0, 1, I or O." };
+    n = n * 32 + k;
+  }
+  const mask = n & 15;
+  const size = (n >> 4) & 1 ? 4 : 5;
+  const ver = (n >> 5) & 7;
+  const seed = n >>> 8;
+  if (!mask || !ver) return { error: "That's not a game code. Check it with the host." };
+  if (ver > DATA_VERSION) {
+    return { error: "That code doesn't match a game. Check it with the host. If it's right, reload this page with internet to get the latest songs." };
+  }
+  return { code: s, mask, size, ver, seed };
+}
+
+const decadesOf = (mask) => DECADES.filter((d) => mask & (1 << d.id));
+const decadeLabel = (mask) => listWords(decadesOf(mask).map((d) => d.label));
+const poolFor = (g) => SONGS.filter((s) => g.mask & (1 << s.decade) && s.v <= g.ver);
+const cellCount = (size) => size * size;
+const freeCell = (size) => (size === 5 ? 12 : -1);
+
+// Card cells: song ids, with null for the free space in the middle of a 5x5 card.
+function buildCard(g, cardNo) {
+  const rand = seeded(hashStr(`${g.code}:${cardNo}`));
+  const need = cellCount(g.size) - (g.size === 5 ? 1 : 0);
+  const songs = shuffle(poolFor(g), rand).slice(0, need).map((s) => s.id);
+  if (g.size === 5) songs.splice(12, 0, null);
+  return songs;
+}
+
+function linesFor(size) {
+  const lines = [];
+  for (let r = 0; r < size; r++) lines.push([...Array(size)].map((_, c) => r * size + c));
+  for (let c = 0; c < size; c++) lines.push([...Array(size)].map((_, r) => r * size + c));
+  lines.push([...Array(size)].map((_, i) => i * size + i));
+  lines.push([...Array(size)].map((_, i) => i * size + (size - 1 - i)));
+  return lines;
+}
+
+// How far a card is from each prize, given which cells count as marked.
+function progress(size, isMarked) {
+  const lines = linesFor(size);
+  const done = lines.filter((line) => line.every(isMarked));
+  const bestLeft = Math.min(...lines.map((line) => line.filter((i) => !isMarked(i)).length));
+  const total = cellCount(size);
+  let marked = 0;
+  for (let i = 0; i < total; i++) if (isMarked(i)) marked++;
+  return { done, bestLeft, full: marked === total, fullLeft: total - marked };
+}
+
+// Bingo squares are small: shrink titles with long words so they never break mid-word.
+function fit(title) {
+  const width = (word) => [...word].reduce((n, ch) => n + (/[MW]/.test(ch) ? 1.5 : /[A-Z]/.test(ch) ? 1.15 : 1), 0);
+  const longest = Math.max(...title.split(/[\s-]+/).map(width));
+  if (longest >= 8.5 || title.length > 28) return "fit-xs";
+  if (longest >= 6.5 || title.length > 18) return "fit-sm";
+  return "";
+}
+
+// On the small squares, "Sweet Dreams (Are Made of This)" becomes "Sweet Dreams".
+const tileTitle = (title) => (title.length > 26 ? title.replace(/^(.+?)\s*\(.*\)$/, "$1") : title);
+
+const songUrl = {
+  spotify: (s) => `https://open.spotify.com/search/${encodeURIComponent(`${s.title} ${s.artist}`)}`,
+  youtube: (s) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${s.title} ${s.artist}`)}`,
+};
+
+const joinUrl = (code) => `${location.href.split("#")[0].split("?")[0]}#${code}`;
+
+/* ---------- State ---------- */
+
+let host = store.get(KEY_HOST, null);
+let card = store.get(KEY_CARD, null);
+if (host && decodeCode(host.code).error) host = null;
+if (card && decodeCode(card.code).error) card = null;
+
+let view = "intro"; // intro | setup | share | call | check | end | print | join | card
+const ui = {
+  mask: 15,
+  size: 5,
+  setupError: "",
+  joinCode: "",
+  joinError: "",
+  checkNo: "",
+  checkResult: null,
+  printCount: 10,
+  shareNote: "",
+  cardWins: 0,
+};
+
+const saveHost = () => store.set(KEY_HOST, host);
+const saveCard = () => store.set(KEY_CARD, card);
+const hostGame = () => ({ ...decodeCode(host.code) });
+const called = () => host.order.slice(0, host.pos);
+const current = () => (host.pos ? SONGS[host.order[host.pos - 1]] : null);
+
+function newHost(mask, size) {
+  const seed = Math.floor(Math.random() * 4096);
+  const code = encodeCode({ mask, size, ver: DATA_VERSION, seed });
+  const g = decodeCode(code);
+  host = {
+    code,
+    order: shuffle(poolFor(g).map((s) => s.id)),
+    pos: 0,
+    prize: 0,
+    winners: [],
+    done: false,
+  };
+  saveHost();
+}
+
+function joinGame(g) {
+  // Phone cards are 1000 to 9999; printed cards use 1 to 60, so they never clash.
+  const old = card && card.code === g.code ? card.no : 0;
+  let no;
+  do no = 1000 + Math.floor(Math.random() * 9000);
+  while (no === old);
+  card = { code: g.code, no, marks: [] };
+  ui.cardWins = 0;
+  saveCard();
+}
+
+/* ---------- Screen kept awake while the game runs ---------- */
+
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && "wakeLock" in navigator && !wakeLock && document.visibilityState === "visible") {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => (wakeLock = null));
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch {}
+}
+const awakeViews = ["call", "check", "card", "share"];
+document.addEventListener("visibilitychange", () => keepAwake(awakeViews.includes(view)));
+
+/* ---------- Rendering ---------- */
+
+const root = document.getElementById("app");
+const bar = document.getElementById("bar");
+const printRoot = document.getElementById("print");
+
+function render({ focus, keepScroll } = {}) {
+  document.body.dataset.tone = view === "share" ? "accent" : "default";
+  bar.innerHTML = renderBar();
+  root.innerHTML = `<div class="screen" data-screen="${view}">${renderScreen()}</div>`;
+  keepAwake(awakeViews.includes(view));
+
+  const target = (focus && root.querySelector(focus)) || root.querySelector("h1");
+  if (target) {
+    if (target.tagName === "H1") target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: Boolean(focus || keepScroll) });
+  }
+  if (!focus && !keepScroll) window.scrollTo(0, 0);
+}
+
+function renderBar() {
+  const home = `<a class="icon-btn" href="../../index.html" aria-label="All games">${icon("house")}</a>`;
+  const back = (to, label = "Back") => `<button class="icon-btn" data-action="${to}" aria-label="${label}">${icon("arrow-left")}</button>`;
+  const leave = (label) => `<button class="icon-btn" data-action="go-intro" aria-label="${label}">${icon("x")}</button>`;
+  const title = (t) => `<span class="bar-title">${t}</span><span class="bar-spacer"></span>`;
+  switch (view) {
+    case "intro":
+      return home + title("Music Bingo");
+    case "setup":
+      return back("go-intro") + title("Host a game");
+    case "join":
+      return back("go-intro") + title("Join a game");
+    case "share":
+      return back(host.pos ? "go-call" : "go-intro") + title(`Game ${esc(host.code)}`);
+    case "print":
+      return back("go-share") + title("Print cards");
+    case "check":
+      return back("go-call") + title("Check a card");
+    case "call":
+      return leave("Leave game") + title(host.pos ? `Song ${host.pos} of ${host.order.length}` : `${host.order.length} songs ready`);
+    case "end":
+      return leave("Close") + title("Game over");
+    case "card":
+      return leave("Leave card") + title(`Card ${card.no}`);
+  }
+  return "";
+}
+
+function renderScreen() {
+  switch (view) {
+    case "intro":
+      return renderIntro();
+    case "setup":
+      return renderSetup();
+    case "share":
+      return renderShare();
+    case "call":
+      return renderCall();
+    case "check":
+      return renderCheck();
+    case "end":
+      return renderEnd();
+    case "print":
+      return renderPrint();
+    case "join":
+      return renderJoin();
+    case "card":
+      return renderCard();
+  }
+  return "";
+}
+
+/* ----- Intro ----- */
+
+function renderIntro() {
+  const hosting = host && !host.done;
+  return `
+    <h1 class="title">Music Bingo</h1>
+    <p class="lede">One phone plays DJ. Everyone else gets a card full of pop hits from the 80s to the 2010s. Hear it, find it, mark it.</p>
+
+    <ol class="steps">
+      <li><span class="step-icon">${icon("vinyl-record")}</span>
+        <div><strong>Host a game</strong><p>Pick the decades. You get a 4-letter code for the table.</p></div></li>
+      <li><span class="step-icon">${icon("ticket")}</span>
+        <div><strong>Grab a card</strong><p>Everyone opens this page and types the code, or plays on a printed card.</p></div></li>
+      <li><span class="step-icon">${icon("speaker-high")}</span>
+        <div><strong>Play the songs</strong><p>On a speaker, or just sing them. Mark the ones you hear.</p></div></li>
+      <li><span class="step-icon">${icon("confetti")}</span>
+        <div><strong>Shout Bingo</strong><p>First full line wins, then first full card. The host checks your card number.</p></div></li>
+    </ol>
+
+    <div class="actions">
+      ${
+        hosting
+          ? `<button class="btn btn-primary btn-block" data-action="go-call">Back to hosting ${icon("arrow-right")}</button>
+             <p class="resume-note">Game ${esc(host.code)}, ${plural(host.pos, "song")} played</p>`
+          : ""
+      }
+      ${
+        card
+          ? `<button class="btn ${hosting ? "btn-ghost" : "btn-primary"} btn-block" data-action="go-card">Back to card ${card.no} ${icon("arrow-right")}</button>
+             <p class="resume-note">Game ${esc(card.code)}</p>`
+          : ""
+      }
+      <button class="btn ${hosting || card ? "btn-ghost" : "btn-primary"} btn-block" data-action="go-join">${icon("ticket")} Join with a code</button>
+      <button class="btn btn-ghost btn-block" data-action="go-setup">${icon("vinyl-record")} ${hosting ? "Host a new game" : "Host a game"}</button>
+    </div>`;
+}
+
+/* ----- Host setup ----- */
+
+function renderSetup() {
+  const g = { mask: ui.mask, ver: DATA_VERSION };
+  const count = ui.mask ? poolFor(g).length : 0;
+  return `
+    <h1>Set up the music</h1>
+    <p class="hint">You're the DJ. Players join on their own phones with the code you get next, or on printed cards.</p>
+
+    <fieldset class="speakers">
+      <legend class="label">Which decades?</legend>
+      <div class="chip-row">
+        ${DECADES.map((d) => {
+          const n = SONGS.filter((s) => s.decade === d.id && s.v <= DATA_VERSION).length;
+          return `<label class="chip-toggle"><input type="checkbox" name="decade" value="${d.id}" data-action="decade" ${ui.mask & (1 << d.id) ? "checked" : ""}>
+            <span>${d.label} <small>${n}</small></span></label>`;
+        }).join("")}
+      </div>
+      <p class="field-error" role="alert">${esc(ui.setupError)}</p>
+      ${count ? `<p class="helper">${count} songs in the mix.</p>` : ""}
+    </fieldset>
+
+    <fieldset class="seg">
+      <legend class="label">Card size</legend>
+      <div class="seg-row">
+        ${[5, 4]
+          .map(
+            (k) => `<label class="seg-opt"><input type="radio" name="size" value="${k}" ${ui.size === k ? "checked" : ""} data-action="size">
+              <span>${k} × ${k}</span></label>`
+          )
+          .join("")}
+      </div>
+      <p class="helper">${ui.size === 5 ? "24 songs and a free space in the middle. The classic." : "16 songs. Quicker games, good for small groups."}</p>
+    </fieldset>
+
+    <div class="actions sticky-actions">
+      <button class="btn btn-primary btn-block" data-action="create" ${ui.mask ? "" : "disabled"}>Get a game code ${icon("arrow-right")}</button>
+    </div>`;
+}
+
+/* ----- Share the code ----- */
+
+function renderShare() {
+  const g = hostGame();
+  return `
+    <div class="share">
+      <p class="pass-kicker">Everyone, open strangers table, pick Music Bingo, tap Join and type</p>
+      <h1 class="code" aria-label="Game code ${esc(host.code.split("").join(" "))}">${esc(host.code)}</h1>
+      <ul class="share-meta">
+        <li>${icon("music-notes")} ${esc(decadeLabel(g.mask))}</li>
+        <li>${icon("ticket")} ${g.size} × ${g.size} cards</li>
+      </ul>
+      <p class="share-note">Each phone gets its own card with a number. Write down a winner's number when they shout Bingo, you check it here.</p>
+    </div>
+    <div class="actions">
+      <button class="btn btn-ink btn-block" data-action="go-call">${host.pos ? "Back to the music" : "Start the music"} ${icon("arrow-right")}</button>
+      <div class="split">
+        <button class="btn btn-ghost-dark" data-action="share-link">${icon("share-network")} Share link</button>
+        <button class="btn btn-ghost-dark" data-action="go-print">${icon("printer")} Print cards</button>
+      </div>
+      <p class="share-status" role="status">${esc(ui.shareNote)}</p>
+    </div>`;
+}
+
+/* ----- Calling the songs ----- */
+
+function renderCall() {
+  const song = current();
+  const prize = PRIZES[host.prize];
+  const left = host.order.length - host.pos;
+  const played = called()
+    .slice()
+    .reverse()
+    .map((id) => SONGS[id]);
+
+  const now = song
+    ? `<article class="now" aria-labelledby="now-title">
+        <p class="now-num">Song ${host.pos}</p>
+        <h1 id="now-title" class="now-title">${esc(song.title)}</h1>
+        <p class="now-artist">${esc(song.artist)}</p>
+        <p class="now-year">${song.year}</p>
+      </article>
+      <div class="play-links">
+        <a class="btn btn-ghost btn-sm" href="${songUrl.spotify(song)}" target="_blank" rel="noopener">${icon("spotify-logo")} Spotify</a>
+        <a class="btn btn-ghost btn-sm" href="${songUrl.youtube(song)}" target="_blank" rel="noopener">${icon("youtube-logo")} YouTube</a>
+      </div>`
+    : `<article class="now now-empty">
+        <span class="now-icon">${icon("vinyl-record")}</span>
+        <h1 class="now-title">Ready when you are</h1>
+        <p class="now-artist">Tap the button and play the song out loud. Don't say the title!</p>
+      </article>`;
+
+  return `
+    <div class="call-head">
+      <span class="prize-pill">${icon("trophy")} Playing for ${prize.short}</span>
+      <button class="btn btn-text btn-sm" data-action="go-share">Code ${esc(host.code)}</button>
+    </div>
+
+    ${now}
+
+    <p class="tip">${icon("lightbulb")}<span>No speaker or Wi-Fi? Hum it or sing it with "la la la" instead of the words.</span></p>
+
+    <div class="actions">
+      ${
+        left
+          ? `<button class="btn btn-primary btn-block btn-lg" data-action="next">${icon("play")} ${song ? "Next song" : "Play the first song"}</button>`
+          : `<p class="helper center">That's every song in the mix.</p>`
+      }
+      ${host.pos ? `<button class="btn btn-ink btn-block" data-action="go-check">${icon("magnifying-glass")} Someone shouted Bingo</button>` : ""}
+      <div class="split">
+        ${host.pos ? `<button class="btn btn-text" data-action="undo">${icon("arrow-u-up-left")} Undo last song</button>` : ""}
+        <button class="btn btn-text" data-action="end-game">End game</button>
+      </div>
+    </div>
+
+    ${
+      played.length
+        ? `<details class="played">
+            <summary>Played so far <span>${played.length}</span></summary>
+            <ol class="played-list" reversed>
+              ${played.map((s) => `<li><b>${esc(s.title)}</b> <span>${esc(s.artist)}, ${s.year}</span></li>`).join("")}
+            </ol>
+          </details>`
+        : ""
+    }`;
+}
+
+/* ----- Checking a card ----- */
+
+function checkCard(no) {
+  const g = hostGame();
+  const cells = buildCard(g, no);
+  const heard = new Set(called());
+  const isMarked = (i) => cells[i] === null || heard.has(cells[i]);
+  const p = progress(g.size, isMarked);
+  const prize = PRIZES[host.prize];
+  const win = prize.id === "line" ? p.done.length > 0 : p.full;
+  return { no, cells, size: g.size, heard, p, win };
+}
+
+function renderMiniCard(res) {
+  const winning = new Set(res.p.done.flat());
+  return `<div class="grid mini g${res.size}" role="list">
+    ${res.cells
+      .map((id, i) => {
+        if (id === null) return `<div class="cell is-free is-on" role="listitem"><span class="c-title">Free</span></div>`;
+        const s = SONGS[id];
+        const on = res.heard.has(id);
+        return `<div class="cell ${on ? "is-on" : ""} ${winning.has(i) && PRIZES[host.prize].id === "line" ? "is-win" : ""} ${fit(tileTitle(s.title))}" role="listitem">
+          <span class="c-title">${esc(tileTitle(s.title))}</span>
+          <span class="sr-only">${on ? ", played" : ", not played yet"}</span>
+        </div>`;
+      })
+      .join("")}
+  </div>`;
+}
+
+function renderCheck() {
+  const prize = PRIZES[host.prize];
+  const r = ui.checkResult;
+  let result = "";
+  if (r) {
+    const missing = prize.id === "line" ? r.p.bestLeft : r.p.fullLeft;
+    result = `
+      <div class="verdict ${r.win ? "is-win" : "is-miss"}" role="status">
+        <span class="verdict-icon">${icon(r.win ? "check-circle" : "x")}</span>
+        <div>
+          <strong>${r.win ? `Bingo! Card ${r.no} has ${prize.short}.` : `Not yet. Card ${r.no} is ${plural(missing, "song")} away.`}</strong>
+          <p>${
+            r.win
+              ? "Every song on it has been played."
+              : "Only songs you've played count. Maybe they marked one too early."
+          }</p>
+        </div>
+      </div>
+      ${renderMiniCard(r)}
+      <p class="helper center">Highlighted songs have been played.</p>
+      <div class="actions">
+        ${
+          r.win
+            ? `<button class="btn btn-primary btn-block" data-action="confirm-win">${icon("trophy")} Card ${r.no} wins ${prize.short}</button>`
+            : ""
+        }
+        <button class="btn ${r.win ? "btn-ghost" : "btn-ink"} btn-block" data-action="go-call">Back to the music</button>
+      </div>`;
+  }
+  return `
+    <h1>Who shouted?</h1>
+    <p class="hint">Ask for their card number. It's at the top of their phone or printed card. Playing for ${prize.short}.</p>
+
+    <form class="add-form" data-form="check" novalidate>
+      <label class="label" for="check-no">Card number</label>
+      <div class="add-row">
+        <input class="input input-lg" id="check-no" name="no" inputmode="numeric" pattern="[0-9]*" maxlength="4"
+          autocomplete="off" enterkeyhint="go" placeholder="e.g. 4817" value="${esc(ui.checkNo)}" aria-describedby="check-err">
+        <button class="btn btn-ink add-btn" type="submit">Check</button>
+      </div>
+      <p class="field-error" id="check-err" role="alert"></p>
+    </form>
+    ${result}`;
+}
+
+/* ----- End ----- */
+
+function renderEnd() {
+  const top = host.winners.find((w) => PRIZES[w.prize].id === "full");
+  return `
+    <div class="winner">
+      <span class="winner-icon">${icon("confetti")}</span>
+      <p class="kicker">${top ? "Full card" : "That's the game"}</p>
+      <h1>${top ? `Card ${top.card} wins!` : "Thanks for playing"}</h1>
+      <p class="winner-pts">${plural(host.pos, "song")} played.</p>
+    </div>
+    ${
+      host.winners.length
+        ? `<div class="learned">
+            <h2>Winners</h2>
+            <ul class="winners">
+              ${host.winners
+                .map((w) => `<li><span>${esc(PRIZES[w.prize].label)}</span><b>Card ${w.card}</b><small>after song ${w.at}</small></li>`)
+                .join("")}
+            </ul>
+          </div>`
+        : ""
+    }
+    <div class="actions">
+      <button class="btn btn-primary btn-block" data-action="go-setup">Host another game ${icon("arrow-right")}</button>
+      <button class="btn btn-ghost btn-block" data-action="go-intro">Done</button>
+    </div>`;
+}
+
+/* ----- Printed cards ----- */
+
+function renderPrint() {
+  const g = hostGame();
+  const n = ui.printCount;
+  return `
+    <h1>Print cards</h1>
+    <p class="hint">For players without a phone. Printed cards are numbered from 1, and phone cards from 1000, so they never clash.</p>
+
+    <form class="stack" data-form="print" novalidate>
+      <div class="field">
+        <label class="label" for="print-n">How many cards?</label>
+        <input class="input input-lg" id="print-n" name="n" type="number" inputmode="numeric" min="1" max="${PRINT_MAX}" value="${n}">
+        <p class="helper">Two cards per page. Use "Save as PDF" to print later.</p>
+      </div>
+      <div class="pcard-preview" aria-hidden="true">${renderPrintCard(g, 1)}</div>
+      <div class="actions">
+        <button class="btn btn-primary btn-block" type="submit">${icon("printer")} Print cards</button>
+      </div>
+    </form>`;
+}
+
+function renderPrintCard(g, no) {
+  const cells = buildCard(g, no);
+  return `<section class="pcard">
+    <header class="pcard-head">
+      <span class="pcard-brand">Music Bingo</span>
+      <span class="pcard-no">Card ${no}</span>
+      <span class="pcard-code">Game ${esc(g.code)}</span>
+    </header>
+    <div class="pgrid g${g.size}">
+      ${cells
+        .map((id) => {
+          if (id === null) return `<div class="pcell is-free">FREE</div>`;
+          const s = SONGS[id];
+          return `<div class="pcell ${fit(tileTitle(s.title))}"><b>${esc(tileTitle(s.title))}</b><span>${esc(s.artist)}</span></div>`;
+        })
+        .join("")}
+    </div>
+  </section>`;
+}
+
+function printCards(n) {
+  const g = hostGame();
+  printRoot.innerHTML = [...Array(n)].map((_, i) => renderPrintCard(g, i + 1)).join("");
+  window.print();
+}
+
+/* ----- Join ----- */
+
+function renderJoin() {
+  return `
+    <h1>Join a game</h1>
+    <p class="hint">Type the code on the host's phone. You'll get your own card.</p>
+    <form class="stack" data-form="join" novalidate>
+      <div class="field">
+        <label class="label" for="join-code">Game code</label>
+        <input class="input code-input" id="join-code" name="code" maxlength="4" autocomplete="off" autocorrect="off"
+          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QX"
+          value="${esc(ui.joinCode)}" aria-describedby="join-err" ${ui.joinError ? 'aria-invalid="true"' : ""}>
+        <p class="field-error" id="join-err" role="alert">${esc(ui.joinError)}</p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary btn-block" type="submit">Get my card ${icon("arrow-right")}</button>
+      </div>
+    </form>`;
+}
+
+/* ----- Player card ----- */
+
+function renderCard() {
+  const g = decodeCode(card.code);
+  const cells = buildCard(g, card.no);
+  const marks = new Set(card.marks);
+  const isMarked = (i) => cells[i] === null || marks.has(i);
+  const p = progress(g.size, isMarked);
+  const winning = new Set(p.done.flat());
+
+  let banner = `<p class="card-hint">Tap a song when you hear it.${g.size === 5 ? " The middle one is free." : ""}</p>`;
+  if (p.full) {
+    banner = `<div class="bingo" role="status"><strong>Full card! Shout BINGO!</strong><p>Tell the host: card ${card.no}.</p></div>`;
+  } else if (p.done.length) {
+    banner = `<div class="bingo" role="status"><strong>${p.done.length > 1 ? `${p.done.length} lines!` : "That's a line!"} Shout BINGO!</strong><p>Tell the host: card ${card.no}.</p></div>`;
+  }
+
+  return `
+    <h1 class="sr-only">Your bingo card, number ${card.no}</h1>
+    <div class="card-head">
+      <div class="card-no"><small>Card</small><b>${card.no}</b></div>
+      <div class="card-meta"><span>Game ${esc(card.code)}</span><span>${esc(decadeLabel(g.mask))}</span></div>
+    </div>
+
+    <div class="grid g${g.size} ${p.full ? "is-full" : ""}">
+      ${cells
+        .map((id, i) => {
+          if (id === null) {
+            return `<div class="cell is-free is-on"><span class="c-title">${icon("music-notes")}Free</span></div>`;
+          }
+          const s = SONGS[id];
+          const on = marks.has(i);
+          return `<button class="cell ${on ? "is-on" : ""} ${winning.has(i) ? "is-win" : ""} ${fit(tileTitle(s.title))}" type="button"
+            data-action="mark" data-i="${i}" aria-pressed="${on}">
+            <span class="c-title">${esc(tileTitle(s.title))}</span><span class="c-artist">${esc(s.artist)}</span>
+          </button>`;
+        })
+        .join("")}
+    </div>
+
+    <div aria-live="polite">${banner}</div>
+
+    <div class="actions">
+      <div class="split">
+        ${card.marks.length ? `<button class="btn btn-text" data-action="clear-marks">Clear my marks</button>` : ""}
+        <button class="btn btn-text" data-action="swap-card">Get a different card</button>
+      </div>
+    </div>`;
+}
+
+/* ---------- Confirm dialog ---------- */
+
+const dialog = document.getElementById("confirm");
+function confirmBox({ title, body, ok, cancel = "Cancel" }) {
+  return new Promise((resolve) => {
+    if (!dialog || typeof dialog.showModal !== "function") {
+      resolve(window.confirm(`${title}\n\n${body}`));
+      return;
+    }
+    dialog.querySelector("[data-title]").textContent = title;
+    dialog.querySelector("[data-body]").textContent = body;
+    dialog.querySelector("[data-ok]").textContent = ok;
+    dialog.querySelector("[data-cancel]").textContent = cancel;
+    dialog.returnValue = "";
+    dialog.showModal();
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
+  });
+}
+
+/* ---------- Actions ---------- */
+
+const go = (v, opts) => {
+  view = v;
+  render(opts);
+};
+
+const actions = {
+  "go-intro": () => go("intro"),
+  "go-setup": () => {
+    ui.setupError = "";
+    go("setup");
+  },
+  "go-join": () => {
+    ui.joinError = "";
+    go("join", { focus: "#join-code" });
+  },
+  "go-card": () => go("card"),
+  "go-share": () => {
+    ui.shareNote = "";
+    go("share");
+  },
+  "go-call": () => go(host.done ? "end" : "call"),
+  "go-check": () => {
+    ui.checkNo = "";
+    ui.checkResult = null;
+    go("check", { focus: "#check-no" });
+  },
+  "go-print": () => go("print"),
+  decade: (el) => {
+    const bit = 1 << Number(el.value);
+    ui.mask = el.checked ? ui.mask | bit : ui.mask & ~bit;
+    ui.setupError = ui.mask ? "" : "Pick at least one decade.";
+    render({ focus: `input[name="decade"][value="${el.value}"]` });
+  },
+  size: (el) => {
+    ui.size = Number(el.value);
+    render({ focus: `input[name="size"][value="${ui.size}"]` });
+  },
+  create: async () => {
+    if (!ui.mask) return;
+    if (host && !host.done && host.pos > 0) {
+      const ok = await confirmBox({
+        title: "Start a new game?",
+        body: `Game ${host.code} is still going. Its cards stop working once you start a new one.`,
+        ok: "Start new game",
+      });
+      if (!ok) return;
+    }
+    newHost(ui.mask, ui.size);
+    ui.shareNote = "";
+    go("share");
+  },
+  "share-link": async () => {
+    const url = joinUrl(host.code);
+    const text = `Join my Music Bingo game. Code: ${host.code}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Music Bingo", text, url });
+        return;
+      }
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      ui.shareNote = "Link copied. Paste it in your group chat.";
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      ui.shareNote = `Couldn't share. Players can type the code: ${host.code}`;
+    }
+    render({ focus: '[data-action="share-link"]' });
+  },
+  next: () => {
+    if (host.pos >= host.order.length) return;
+    host.pos++;
+    saveHost();
+    if (navigator.vibrate) navigator.vibrate(20);
+    render();
+  },
+  undo: async () => {
+    const song = current();
+    const ok = await confirmBox({
+      title: "Undo the last song?",
+      body: `"${song.title}" goes back in the pile and can come up again later.`,
+      ok: "Undo",
+    });
+    if (!ok) return;
+    // Put it back at a random spot in the songs still to come.
+    const id = host.order.splice(host.pos - 1, 1)[0];
+    host.pos--;
+    const rest = host.order.length - host.pos;
+    host.order.splice(host.pos + 1 + Math.floor(Math.random() * rest), 0, id);
+    saveHost();
+    render();
+  },
+  "confirm-win": () => {
+    const r = ui.checkResult;
+    host.winners.push({ prize: host.prize, card: r.no, at: host.pos });
+    host.prize++;
+    if (host.prize >= PRIZES.length) host.done = true;
+    saveHost();
+    if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+    go(host.done ? "end" : "call");
+  },
+  "end-game": async () => {
+    const ok = await confirmBox({
+      title: "End the game?",
+      body: "You'll see the winners so far. Players' cards stop counting.",
+      ok: "End game",
+      cancel: "Keep playing",
+    });
+    if (!ok) return;
+    host.done = true;
+    saveHost();
+    go("end");
+  },
+  mark: (el) => {
+    const i = Number(el.dataset.i);
+    const at = card.marks.indexOf(i);
+    if (at >= 0) card.marks.splice(at, 1);
+    else card.marks.push(i);
+    saveCard();
+
+    const g = decodeCode(card.code);
+    const cells = buildCard(g, card.no);
+    const marks = new Set(card.marks);
+    const p = progress(g.size, (k) => cells[k] === null || marks.has(k));
+    const wins = p.full ? 99 : p.done.length;
+    if (wins > ui.cardWins && navigator.vibrate) navigator.vibrate([40, 50, 40]);
+    ui.cardWins = wins;
+    render({ focus: `[data-action="mark"][data-i="${i}"]`, keepScroll: true });
+  },
+  "swap-card": async () => {
+    const ok = await confirmBox({
+      title: "Get a different card?",
+      body: `You'll get new songs and a new number. Card ${card.no} and its marks are gone. Handy if someone has the same number as you.`,
+      ok: "New card",
+    });
+    if (!ok) return;
+    joinGame(decodeCode(card.code));
+    render();
+  },
+  "clear-marks": async () => {
+    const ok = await confirmBox({
+      title: "Clear your marks?",
+      body: "Every song you've ticked on this card is unmarked. Use it if you joined a new round with the same code.",
+      ok: "Clear marks",
+    });
+    if (!ok) return;
+    card.marks = [];
+    ui.cardWins = 0;
+    saveCard();
+    render();
+  },
+};
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el || el.disabled || el.matches("input")) return;
+  const fn = actions[el.dataset.action];
+  if (fn) {
+    e.preventDefault();
+    fn(el);
+  }
+});
+
+root.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.matches("input[data-action]")) actions[el.dataset.action]?.(el);
+});
+
+root.addEventListener("input", (e) => {
+  if (e.target.id === "join-code") {
+    const el = e.target;
+    const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    if (clean !== el.value) el.value = clean;
+    ui.joinCode = clean;
+  }
+});
+
+/* ---------- Forms ---------- */
+
+root.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const type = form.dataset.form;
+
+  if (type === "join") {
+    const g = decodeCode(form.code.value);
+    ui.joinCode = form.code.value;
+    if (g.error) {
+      ui.joinError = g.error;
+      render({ focus: "#join-code" });
+      return;
+    }
+    if (card && card.code === g.code) {
+      ui.joinError = "";
+      go("card");
+      return;
+    }
+    if (card && card.marks.length) {
+      const ok = await confirmBox({
+        title: "Swap to a new card?",
+        body: `You're holding card ${card.no} for game ${card.code}. Joining game ${g.code} replaces it.`,
+        ok: "Join new game",
+      });
+      if (!ok) return;
+    }
+    ui.joinError = "";
+    joinGame(g);
+    go("card");
+    return;
+  }
+
+  if (type === "check") {
+    const raw = form.no.value.trim();
+    const no = Number(raw);
+    ui.checkNo = raw;
+    if (!raw || !Number.isInteger(no) || no < 1 || no > 9999) {
+      const err = document.getElementById("check-err");
+      err.textContent = "Card numbers go from 1 to 9999.";
+      form.no.setAttribute("aria-invalid", "true");
+      form.no.focus();
+      return;
+    }
+    ui.checkResult = checkCard(no);
+    render({ focus: ".verdict", keepScroll: true });
+    root.querySelector(".verdict")?.setAttribute("tabindex", "-1");
+    root.querySelector(".verdict")?.focus();
+    return;
+  }
+
+  if (type === "print") {
+    const n = Math.round(Number(form.n.value));
+    ui.printCount = Math.min(PRINT_MAX, Math.max(1, Number.isFinite(n) ? n : 10));
+    form.n.value = ui.printCount;
+    printCards(ui.printCount);
+  }
+});
+
+/* ---------- Boot ---------- */
+
+// A shared link (…/music-bingo/#K7QX) opens straight on the join screen.
+function fromHash() {
+  const code = decodeURIComponent(location.hash.slice(1));
+  if (!code) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (card && card.code === code.toUpperCase()) {
+    view = "card";
+  } else {
+    ui.joinCode = code.toUpperCase().slice(0, 4);
+    ui.joinError = "";
+    view = "join";
+  }
+  return true;
+}
+
+if (fromHash()) render({ focus: view === "join" ? "#join-code" : undefined });
+else render();
+window.addEventListener("hashchange", () => fromHash() && render());
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("../../sw.js").catch(() => {});
+  });
+}
+})();

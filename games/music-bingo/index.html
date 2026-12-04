@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Music Bingo</title>
+  <meta name="description" content="Bingo with pop hits from the 80s to the 2010s. One phone plays DJ, everyone else marks the songs they hear. Works offline.">
+  <meta name="theme-color" content="#f1f2ef" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../../assets/img/icon-192.png">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="preload" href="../../assets/fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../assets/css/base.css">
+  <link rel="stylesheet" href="game.css">
+</head>
+<body data-tone="default">
+  <header class="bar" id="bar"></header>
+  <main class="app" id="app">
+    <noscript><p class="hint">This game needs JavaScript turned on.</p></noscript>
+  </main>
+
+  <div class="print-root" id="print" aria-hidden="true"></div>
+
+  <dialog class="dialog" id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title" data-title></h2>
+      <p data-body></p>
+      <div class="dialog-actions">
+        <button class="btn btn-primary btn-block" value="ok" data-ok></button>
+        <button class="btn btn-ghost btn-block" value="cancel" data-cancel></button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="../../assets/js/icons.js" defer></script>
+  <script src="data.js" defer></script>
+  <script src="game.js" defer></script>
+</body>
+</html>
