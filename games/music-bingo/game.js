@@ -158,6 +158,7 @@ function progress(size, isMarked) {
 function fit(title) {
   const width = (word) => [...word].reduce((n, ch) => n + (/[MW]/.test(ch) ? 1.5 : /[A-Z]/.test(ch) ? 1.15 : 1), 0);
   const longest = Math.max(...title.split(/[\s-]+/).map(width));
+  if (longest >= 12) return "fit-xxs";
   if (longest >= 8.5 || title.length > 28) return "fit-xs";
   if (longest >= 6.5 || title.length > 18) return "fit-sm";
   return "";
@@ -165,6 +166,14 @@ function fit(title) {
 
 // On the small squares, "Sweet Dreams (Are Made of This)" becomes "Sweet Dreams".
 const tileTitle = (title) => (title.length > 26 ? title.replace(/^(.+?)\s*\(.*\)$/, "$1") : title);
+
+// Each word in its own span, so fitTitles() can measure the widest one.
+// A hyphenated word ("Roma-Bangkok") may break after the hyphen.
+const words = (title) =>
+  esc(title)
+    .split(" ")
+    .map((w) => w.split(/(?<=-)(?=.)/).map((part) => `<span class="w">${part}</span>`).join(""))
+    .join(" ");
 
 const songUrl = {
   spotify: (s) => `https://open.spotify.com/search/${encodeURIComponent(`${s.title} ${s.artist}`)}`,
@@ -261,7 +270,44 @@ function render({ focus, keepScroll } = {}) {
     target.focus({ preventScroll: Boolean(focus || keepScroll) });
   }
   if (!focus && !keepScroll) window.scrollTo(0, 0);
+  fitTitles();
 }
+
+// Shrink a square's title until its longest word fits, so words never break in the middle.
+// If even the smallest size is too wide, let the word wrap as a last resort.
+const MIN_TITLE_PX = 7;
+function fitTitles() {
+  for (const t of root.querySelectorAll(".c-title")) {
+    const parts = t.querySelectorAll(".w");
+    if (!parts.length) continue;
+    t.style.fontSize = "";
+    t.classList.remove("can-break");
+    const cell = t.parentElement;
+    const cs = getComputedStyle(cell);
+    const room = cell.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    let widest = 0;
+    parts.forEach((w) => (widest = Math.max(widest, w.getBoundingClientRect().width)));
+    let size = parseFloat(getComputedStyle(t).fontSize);
+    if (widest > room) {
+      const fit = (size * room) / widest - 0.2;
+      if (fit < MIN_TITLE_PX) t.classList.add("can-break");
+      size = Math.max(MIN_TITLE_PX, fit);
+      t.style.fontSize = `${size}px`;
+    }
+    // Long titles on small squares: shrink until every line shows.
+    while (t.scrollHeight > t.clientHeight + 1 && size > MIN_TITLE_PX) {
+      size = Math.max(MIN_TITLE_PX, size - 0.5);
+      t.style.fontSize = `${size}px`;
+    }
+  }
+}
+
+let fitTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(fitTitles, 120);
+});
+if (document.fonts) document.fonts.ready.then(fitTitles);
 
 function renderBar() {
   const home = `<a class="icon-btn" href="../../index.html" aria-label="All games">${icon("house")}</a>`;
@@ -522,7 +568,7 @@ function renderMiniCard(res) {
         const s = SONGS[id];
         const on = res.heard.has(id);
         return `<div class="cell ${on ? "is-on" : ""} ${winning.has(i) && PRIZES[host.prize].id === "line" ? "is-win" : ""} ${fit(tileTitle(s.title))}" role="listitem">
-          <span class="c-title">${esc(tileTitle(s.title))}</span>
+          <span class="c-title">${words(tileTitle(s.title))}</span>
           <span class="sr-only">${on ? ", played" : ", not played yet"}</span>
         </div>`;
       })
@@ -706,7 +752,7 @@ function renderCard() {
           const on = marks.has(i);
           return `<button class="cell ${on ? "is-on" : ""} ${winning.has(i) ? "is-win" : ""} ${fit(tileTitle(s.title))}" type="button"
             data-action="mark" data-i="${i}" aria-pressed="${on}">
-            <span class="c-title">${esc(tileTitle(s.title))}</span><span class="c-artist">${esc(s.artist)}</span>
+            <span class="c-title">${words(tileTitle(s.title))}</span><span class="c-artist">${esc(s.artist)}</span>
           </button>`;
         })
         .join("")}

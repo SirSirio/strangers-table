@@ -968,6 +968,7 @@ button.cell:active {
 }
 
 .c-title {
+  max-width: 100%;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
@@ -985,7 +986,26 @@ button.cell:active {
   font-size: clamp(9.5px, 2.75vw, 13.5px);
 }
 
-.fit-xs .c-title {
+.c-title .w {
+  white-space: nowrap;
+}
+
+/* Titles are resized by fitTitles(), which measures right away: no transition. */
+.c-title,
+.c-title .w {
+  transition: none !important;
+}
+
+.c-title.can-break .w {
+  white-space: normal;
+}
+
+.c-title.can-break {
+  hyphens: auto;
+}
+
+.fit-xs .c-title,
+.fit-xxs .c-title {
   font-size: clamp(8.5px, 2.35vw, 12px);
   letter-spacing: -0.03em;
 }
@@ -1349,6 +1369,10 @@ button.cell:active {
   font-size: 7.5px;
 }
 
+.pcell.fit-xxs b {
+  font-size: 6.5px;
+}
+
 .pcell span {
   font-size: 7px;
   color: #5f646d;
@@ -1425,6 +1449,10 @@ button.cell:active {
 
   .pcell.fit-xs b {
     font-size: 8pt;
+  }
+
+  .pcell.fit-xxs b {
+    font-size: 7pt;
   }
 
   .pcell span {
