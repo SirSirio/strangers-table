@@ -7,7 +7,7 @@ Party games for any table: friends, strangers, or both. One phone, works offline
 ## Games
 
 - **Fake Translation** (3 to 12 players). Someone shares a real word from their language, everyone else secretly writes a fake meaning, and the table tries to find the real one.
-- **Music Bingo** (2 to 60 players). One phone plays DJ with 323 hits from the 80s to the 2010s: 263 international and 60 Italian. Players join on their own phones with a 4-letter code, or play on printed cards.
+- **Music Bingo** (2 to 60 players). One phone plays DJ with 326 hits from the 80s to the 2010s: 263 international and 63 Italian. Players join on their own phones with a 4-letter code, or play on printed cards.
 - More coming: The Odd Artist, Somewhere Between, Find Someone Who.
 
 ## How it works
