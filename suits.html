@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suit ranking</title>
+<meta name="claude:search" content="A minimal full-screen page showing the ranking of the four French playing-card suits, spades, hearts, diamonds and clubs, as huge symbols from highest to lowest. A small switch flips between the international bridge and poker order and the Italian poker order. Looks like a big card-table reference sign.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#111,#f2f2f2);--red:light-dark(#d10f1a,#ff4d55);--dim:light-dark(#888,#777)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.2 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+#row{display:flex;align-items:center;justify-content:center;gap:2vmin}
+.s{font:min(20vw,48vh)/1 "Segoe UI Symbol","Apple Symbols","DejaVu Sans",serif}
+.r{color:var(--red)}
+.gt{font-size:min(7vw,14vh);color:var(--dim)}
+@media (orientation:portrait){#row{flex-direction:column;gap:0}.s{font-size:min(15.5vh,44vw)}.gt{font-size:min(4.5vh,12vw);transform:rotate(90deg)}}
+#mode{position:fixed;bottom:12px;font:15px system-ui,sans-serif;color:var(--dim);background:none;border:0;padding:12px 16px;min-height:44px;cursor:pointer}
+#mode:focus-visible{outline:2px solid var(--ink);border-radius:8px}
+</style>
+</head>
+<body>
+<div id="row" aria-label="Suits from highest to lowest"></div>
+<button id="mode" type="button"></button>
+<script>
+{
+const S={s:'♠︎',h:'♥︎',d:'♦︎',c:'♣︎'};
+const N={s:'spades',h:'hearts',d:'diamonds',c:'clubs'};
+const O=[{n:'International',k:'shdc'},{n:'Italian',k:'hdcs'}];
+const row=document.getElementById('row'),btn=document.getElementById('mode');
+let i=0;try{i=+localStorage.getItem('suitmode')||0}catch(e){}
+function draw(){
+  const o=O[i];
+  row.innerHTML=[...o.k].map(k=>`<span class="s${'hd'.includes(k)?' r':''}" aria-label="${N[k]}">${S[k]}</span>`).join('<span class="gt" aria-hidden="true">&gt;</span>');
+  btn.textContent=o.n+' order · tap to switch';
+}
+btn.addEventListener('click',()=>{i=1-i;try{localStorage.setItem('suitmode',i)}catch(e){}draw()});
+draw();
+}
+</script>
+</body>
+</html>
