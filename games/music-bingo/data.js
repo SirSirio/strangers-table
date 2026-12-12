@@ -5,7 +5,7 @@
 // DATA_VERSION (1 to 7, then back to 1): phones with a different list are
 // told to reload instead of quietly getting different cards.
 (() => {
-const DATA_VERSION = 2;
+const DATA_VERSION = 3;
 
 const INTERNATIONAL = [
   // ---------- 1980s ----------
@@ -323,38 +323,40 @@ const ITALIAN = [
   ["Il vitello dai piedi di balsa", "Elio e le Storie Tese", 1999],
 
   // ---------- 2000s ----------
+  ["Rosso relativo", "Tiziano Ferro", 2001],
   ["Tre parole", "Valeria Rossi", 2001],
-  ["Qualcosa di grande", "Lùnapop", 2000],
-  ["Perdono", "Tiziano Ferro", 2001],
-  ["Mi fido di te", "Jovanotti", 2005],
-  ["Sei nell'anima", "Gianna Nannini", 2006],
-  ["Salirò", "Daniele Silvestri", 2002],
-  ["Un senso", "Vasco Rossi", 2004],
-  ["Ti regalerò una rosa", "Simone Cristicchi", 2007],
-  ["Mentre tutto scorre", "Negramaro", 2005],
-  ["Sincerità", "Arisa", 2009],
-  ["Gocce di memoria", "Giorgia", 2003],
-  ["Luce (Tramonti a nord est)", "Elisa", 2001],
-  ["Svegliarsi la mattina", "Zero Assoluto", 2005],
-  ["Dedicato a te", "Le Vibrazioni", 2003],
   ["Mary", "Gemelli DiVersi", 2002],
+  ["Domani smetto", "Articolo 31", 2002],
+  ["Prima di andare via", "Neffa", 2003],
+  ["Fuori dal tunnel", "Caparezza", 2003],
+  ["Sere nere", "Tiziano Ferro", 2004],
+  ["Svegliarsi la mattina", "Zero Assoluto", 2005],
+  ["Applausi per Fibra", "Fabri Fibra", 2006],
+  ["Dentro alla scatola", "Mondo Marcio", 2006],
+  ["In Italia", "Fabri Fibra feat. Gianna Nannini", 2007],
+  ["Ti regalerò una rosa", "Simone Cristicchi", 2007],
+  ["Badabum cha cha", "Marracash", 2008],
+  ["Pedala", "Frankie hi-nrg mc", 2008],
+  ["Vieni a ballare in Puglia", "Caparezza", 2008],
 
   // ---------- 2010s ----------
-  ["Andiamo a comandare", "Fabio Rovazzi", 2016],
-  ["Occidentali's Karma", "Francesco Gabbani", 2017],
-  ["Soldi", "Mahmood", 2019],
+  ["Tranne te", "Fabri Fibra", 2010],
+  ["PES", "Club Dogo feat. Giuliano Palma", 2012],
+  ["Parole di ghiaccio", "Emis Killa", 2012],
+  ["Cigno nero", "Fedez feat. Francesca Michielin", 2013],
+  ["Nu juorno buono", "Rocco Hunt", 2014],
+  ["Magnifico", "Fedez feat. Francesca Michielin", 2014],
+  ["Maria Salvador", "J-Ax feat. Il Cile", 2015],
   ["Roma-Bangkok", "Baby K feat. Giusy Ferreri", 2015],
+  ["Andiamo a comandare", "Fabio Rovazzi", 2016],
   ["Vorrei ma non posto", "J-Ax & Fedez", 2016],
-  ["Riccione", "Thegiornalisti", 2017],
-  ["Amore e capoeira", "Takagi & Ketra feat. Giusy Ferreri & Sean Kingston", 2018],
-  ["Grande amore", "Il Volo", 2015],
-  ["La notte", "Arisa", 2012],
-  ["L'essenziale", "Marco Mengoni", 2013],
-  ["Non mi avete fatto niente", "Ermal Meta & Fabrizio Moro", 2018],
-  ["Una vita in vacanza", "Lo Stato Sociale", 2018],
-  ["Mambo salentino", "Boomdabash & Alessandra Amoroso", 2019],
-  ["L'estate addosso", "Jovanotti", 2015],
-  ["I tuoi particolari", "Ultimo", 2019],
+  ["Ninna nanna", "Ghali", 2016],
+  ["La musica non c'è", "Coez", 2017],
+  ["Pamplona", "Fabri Fibra feat. Thegiornalisti", 2017],
+  ["Cara Italia", "Ghali", 2018],
+  ["Tran tran", "Sfera Ebbasta", 2018],
+  ["Italiana", "J-Ax & Fedez", 2018],
+  ["Soldi", "Mahmood", 2019],
 ];
 
 // Song sets: a game can use one or both. Bit values are part of the game code.
