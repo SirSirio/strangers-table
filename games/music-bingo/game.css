@@ -1282,121 +1282,432 @@ button.cell:active {
   font-size: 14px;
 }
 
-/* ---------- Printed cards ---------- */
+/* ---------- Printed cards ----------
+   One card is a landscape A5 (210 × 148mm): the info strip on the left, the grid on the right.
+   Two cards share an A4 sheet, with a dotted line between them to cut or fold.
+   Colour: white paper, pastel squares in a diagonal rainbow, a coral strip like a gig ticket.
+   Black & white: a poster look, all black on white, thick rules and a solid black number box. */
 
 .print-root {
-  display: none;
+  position: fixed;
+  top: 0;
+  left: -400vw;
+  visibility: hidden;
+  pointer-events: none;
 }
 
-.pcard-preview {
-  padding: 12px;
-  border-radius: var(--r-card);
+.pc-preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: var(--shadow), 0 0 0 1px var(--line);
+}
+
+.pc-scale {
+  width: 210mm;
+  transform-origin: 0 0;
+}
+
+.pc {
+  --ink-p: #16181b;
+  --gap: 1.4mm;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 124mm;
+  gap: 7mm;
+  width: 210mm;
+  height: 148mm;
+  padding: 11mm 11mm 12mm;
   background: #fff;
-  color: #16181b;
-  box-shadow: var(--shadow);
+  color: var(--ink-p);
+  font-family: var(--font-body);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
-.pcard {
+.pc-empty {
+  visibility: hidden;
+}
+
+/* Side strip */
+
+.pc-side {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  color: #16181b;
-  background: #fff;
+  gap: 4.5mm;
+  overflow: hidden;
+  padding: 6mm 5mm;
 }
 
-.pcard-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+.pc-brand {
+  display: grid;
+  margin: 0 0 2mm;
   font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 25pt;
+  line-height: 0.88;
+  letter-spacing: -0.04em;
 }
 
-.pcard-brand {
+.pc-no {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1mm;
+  padding: 3mm 4mm 3.4mm;
+  border-radius: 2.5mm;
+}
+
+.pc-no small {
+  font-size: 8pt;
   font-weight: 800;
-  font-size: 18px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.pc-no b {
+  font-family: var(--font-display);
+  font-size: 44pt;
+  font-weight: 800;
+  line-height: 0.85;
   letter-spacing: -0.03em;
 }
 
-.pcard-no {
-  margin-left: auto;
-  font-weight: 800;
-  font-size: 18px;
-}
-
-.pcard-code {
-  font-size: 13px;
-  font-weight: 600;
-  color: #5f646d;
-}
-
-.pgrid {
+.pc-meta {
   display: grid;
-  border-top: 1.5px solid #16181b;
-  border-left: 1.5px solid #16181b;
+  gap: 2mm;
+  margin: 0;
+  font-size: 8pt;
+  line-height: 1.3;
 }
 
-.pgrid.g5 {
+.pc-meta dt {
+  font-size: 6.5pt;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.pc-meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.pc-meta div:first-child dd {
+  font-family: var(--font-display);
+  font-size: 13pt;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.pc-how {
+  display: grid;
+  gap: 1.4mm;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: how;
+  font-size: 7.5pt;
+  line-height: 1.3;
+}
+
+.pc-how li {
+  position: relative;
+  padding-left: 5mm;
+  counter-increment: how;
+}
+
+.pc-how li::before {
+  content: counter(how);
+  position: absolute;
+  left: 0;
+  top: 0.2mm;
+  display: grid;
+  place-items: center;
+  width: 3.6mm;
+  height: 3.6mm;
+  border-radius: 50%;
+  font-size: 6pt;
+  font-weight: 800;
+}
+
+.pc-disc {
+  position: absolute;
+  right: -15mm;
+  top: -15mm;
+  display: grid;
+  place-items: center;
+  width: 38mm;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, #2c2f35 0 0.25mm, #16181b 0.25mm 0.9mm);
+}
+
+.pc-disc i {
+  width: 36%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+/* Grid */
+
+.pc-grid {
+  display: grid;
+  gap: var(--gap);
+  align-self: center;
+  width: 124mm;
+  height: 124mm;
+}
+
+.pc.g5 .pc-grid {
   grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
 }
 
-.pgrid.g4 {
+.pc.g4 .pc-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
 }
 
-.pcell {
+.pc-c {
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 2px;
-  aspect-ratio: 1;
+  gap: 1mm;
   min-width: 0;
-  padding: 4px;
-  border-right: 1.5px solid #16181b;
-  border-bottom: 1.5px solid #16181b;
-  text-align: center;
+  min-height: 0;
+  padding: 1.8mm 1.6mm;
   overflow: hidden;
+  text-align: center;
 }
 
-.pcell b {
+.pc-t {
+  max-width: 100%;
   font-family: var(--font-display);
-  font-size: 9px;
-  line-height: 1.1;
+  font-weight: 750;
+  font-size: 10.5pt;
+  line-height: 1.06;
+  letter-spacing: -0.015em;
+  overflow-wrap: normal;
+}
+
+.pc-t .w {
+  display: inline-block;
+}
+
+.pc-t.can-break .w {
+  display: inline;
   overflow-wrap: anywhere;
 }
 
-.pcell.fit-xs b {
-  font-size: 7.5px;
-}
-
-.pcell.fit-xxs b {
-  font-size: 6.5px;
-}
-
-.pcell span {
-  font-size: 7px;
-  color: #5f646d;
+.pc-a {
+  max-width: 100%;
+  font-size: 7.2pt;
+  font-weight: 500;
   line-height: 1.15;
 }
 
-.pcell.is-free {
+.pc.g4 .pc-t {
+  font-size: 13pt;
+}
+
+.pc.g4 .pc-a {
+  font-size: 8.5pt;
+}
+
+.pc-free {
+  gap: 0.5mm;
+}
+
+.pc-free b {
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 12px;
+  font-size: 11pt;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.pc-star svg {
+  display: block;
+  width: 8mm;
+  height: 8mm;
+}
+
+/* Colour */
+
+.pc-color .pc-side {
+  border-radius: 4mm;
+  background: #ff5a36;
+}
+
+.pc-color .pc-no {
+  background: #fff;
+}
+
+.pc-color .pc-meta dt {
+  opacity: 0.75;
+}
+
+.pc-color .pc-how li::before {
+  background: var(--ink-p);
+  color: #ff5a36;
+}
+
+.pc-color .pc-disc i {
+  background: #ffc21a;
+}
+
+.pc-color .pc-c {
+  border-radius: 2.2mm;
+}
+
+.pc-color .t0 { background: #ffd8cc; }
+.pc-color .t1 { background: #ffeaa8; }
+.pc-color .t2 { background: #c6efd9; }
+.pc-color .t3 { background: #d2e5ff; }
+.pc-color .t4 { background: #e5dbff; }
+
+.pc-color .pc-a {
+  color: #3a3f46;
+}
+
+.pc-color .pc-free {
+  background: radial-gradient(circle, #ff5a36 0 31%, transparent 32%),
+    repeating-radial-gradient(circle, #2c2f35 0 0.25mm, #16181b 0.25mm 0.9mm);
+  color: var(--ink-p);
+}
+
+.pc-color .pc-free .pc-star {
+  display: none;
+}
+
+.pc-color .pc-free b {
+  font-size: 8.5pt;
   letter-spacing: 0.08em;
-  background: #ffe0d6;
+}
+
+/* Black & white */
+
+.pc-mono {
+  --gap: 0;
+}
+
+.pc-mono .pc-side {
+  padding: 0 1mm 0 0;
+  border-top: 2.4mm solid #000;
+}
+
+.pc-mono .pc-brand {
+  margin-top: 4mm;
+  font-size: 27pt;
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+}
+
+.pc-mono .pc-brand span:last-child {
+  -webkit-text-stroke: 0.35mm #000;
+  color: #fff;
+}
+
+.pc-mono .pc-no {
+  background: #000;
+  color: #fff;
+  border-radius: 0;
+}
+
+.pc-mono .pc-meta {
+  padding-top: 2.5mm;
+  border-top: 0.35mm solid #000;
+}
+
+.pc-mono .pc-how {
+  padding-top: 2.5mm;
+  border-top: 0.35mm solid #000;
+}
+
+.pc-mono .pc-how li::before {
+  background: #000;
+  color: #fff;
+}
+
+.pc-mono .pc-disc {
+  display: none;
+}
+
+.pc-mono .pc-grid {
+  border: 0.9mm solid #000;
+}
+
+.pc-mono .pc-c {
+  border-right: 0.3mm solid #000;
+  border-bottom: 0.3mm solid #000;
+  color: #000;
+}
+
+.pc-mono.g5 .pc-c:nth-child(5n),
+.pc-mono.g4 .pc-c:nth-child(4n) {
+  border-right: 0;
+}
+
+.pc-mono.g5 .pc-c:nth-child(n + 21),
+.pc-mono.g4 .pc-c:nth-child(n + 13) {
+  border-bottom: 0;
+}
+
+.pc-mono .pc-a {
+  color: #000;
+  font-style: italic;
+}
+
+.pc-mono .pc-free {
+  background: #000;
+  color: #fff;
+}
+
+/* Sheets: only exist while printing */
+
+.psheet {
+  position: relative;
+  width: 210mm;
+  height: 296mm;
+  overflow: hidden;
+  background: #fff;
+}
+
+.pcut {
+  position: relative;
+  height: 0;
+  border-top: 0.3mm dashed #9a9ea6;
+}
+
+.pcut svg {
+  position: absolute;
+  left: 6mm;
+  top: -2.6mm;
+  width: 5mm;
+  height: 5mm;
+  padding: 0 0.6mm;
+  background: #fff;
+  color: #5f646d;
+  transform: rotate(-90deg);
 }
 
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
   }
 
   body {
     display: block;
-    background: #fff !important;
-    color: #16181b !important;
+    margin: 0;
+    padding: 0 !important;
   }
 
   body > :not(.print-root) {
@@ -1404,73 +1715,18 @@ button.cell:active {
   }
 
   .print-root {
-    display: block;
+    position: static;
+    visibility: visible;
   }
 
-  .pcard {
-    height: 132mm;
-    padding-bottom: 8mm;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .pcard:nth-child(2n) {
+  .psheet {
     break-after: page;
     page-break-after: always;
   }
 
-  .pcard:last-child {
+  .psheet:last-child {
     break-after: auto;
     page-break-after: auto;
-  }
-
-  .pcard-brand,
-  .pcard-no {
-    font-size: 16pt;
-  }
-
-  .pcard-code {
-    font-size: 10pt;
-  }
-
-  .pgrid,
-  .pcard-head {
-    width: 112mm;
-    margin-inline: auto;
-  }
-
-  .pcell b {
-    font-size: 9.5pt;
-  }
-
-  .pcell.fit-sm b {
-    font-size: 9pt;
-  }
-
-  .pcell.fit-xs b {
-    font-size: 8pt;
-  }
-
-  .pcell.fit-xxs b {
-    font-size: 7pt;
-  }
-
-  .pcell span {
-    font-size: 7.5pt;
-  }
-
-  .pcell.is-free {
-    font-size: 13pt;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-
-  .pgrid.g4 .pcell b {
-    font-size: 12pt;
-  }
-
-  .pgrid.g4 .pcell span {
-    font-size: 9pt;
   }
 }
 

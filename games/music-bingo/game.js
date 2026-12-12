@@ -199,6 +199,7 @@ const ui = {
   checkNo: "",
   checkResult: null,
   printCount: 10,
+  printStyle: store.get("st.mb.pstyle.v1", "color") === "mono" ? "mono" : "color",
   shareNote: "",
   cardWins: 0,
 };
@@ -271,6 +272,7 @@ function render({ focus, keepScroll } = {}) {
   }
   if (!focus && !keepScroll) window.scrollTo(0, 0);
   fitTitles();
+  printPreview();
 }
 
 // Shrink a square's title until its longest word fits, so words never break in the middle.
@@ -305,9 +307,15 @@ function fitTitles() {
 let fitTimer;
 window.addEventListener("resize", () => {
   clearTimeout(fitTimer);
-  fitTimer = setTimeout(fitTitles, 120);
+  fitTimer = setTimeout(() => {
+    fitTitles();
+    printPreview();
+  }, 120);
 });
-if (document.fonts) document.fonts.ready.then(fitTitles);
+if (document.fonts) document.fonts.ready.then(() => {
+  fitTitles();
+  printPreview();
+});
 
 function renderBar() {
   const home = `<a class="icon-btn" href="../../index.html" aria-label="All games">${icon("house")}</a>`;
@@ -652,49 +660,144 @@ function renderEnd() {
 
 /* ----- Printed cards ----- */
 
+// Two landscape A5 cards on each A4 sheet: cut or fold along the dotted line.
+const PRINT_STYLES = [
+  { id: "color", label: "Colour", hint: "Bright and cheerful, for a colour printer." },
+  { id: "mono", label: "Black & white", hint: "Crisp black on white. Prints sharp on any printer." },
+];
+const STAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.4 1.3 6.4L12 17l-5.6 3.2 1.3-6.4-4.8-4.4 6.4-.7z" fill="currentColor"/></svg>`;
+const SCISSORS = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 18M8.6 16.4 20 6"/></svg>`;
+
 function renderPrint() {
   const g = hostGame();
   const n = ui.printCount;
+  const style = PRINT_STYLES.find((s) => s.id === ui.printStyle) || PRINT_STYLES[0];
   return `
     <h1>Print cards</h1>
     <p class="hint">For players without a phone. Printed cards are numbered from 1, and phone cards from 1000, so they never clash.</p>
 
     <form class="stack" data-form="print" novalidate>
+      <fieldset class="seg">
+        <legend class="label">Look</legend>
+        <div class="seg-row">
+          ${PRINT_STYLES.map(
+            (s) => `<label class="seg-opt"><input type="radio" name="pstyle" value="${s.id}" ${s.id === style.id ? "checked" : ""} data-action="print-style">
+              <span>${s.label}</span></label>`
+          ).join("")}
+        </div>
+        <p class="helper">${style.hint}</p>
+      </fieldset>
+      <div class="pc-preview" aria-hidden="true"><div class="pc-scale">${renderPrintCard(g, 1, style.id)}</div></div>
       <div class="field">
         <label class="label" for="print-n">How many cards?</label>
         <input class="input input-lg" id="print-n" name="n" type="number" inputmode="numeric" min="1" max="${PRINT_MAX}" value="${n}">
-        <p class="helper">Two cards per page. Use "Save as PDF" to print later.</p>
+        <p class="helper">Two cards on each A4 sheet: cut or fold along the dotted line. Print at 100% size, or pick "Save as PDF" to print later.</p>
       </div>
-      <div class="pcard-preview" aria-hidden="true">${renderPrintCard(g, 1)}</div>
       <div class="actions">
-        <button class="btn btn-primary btn-block" type="submit">${icon("printer")} Print cards</button>
+        <button class="btn btn-primary btn-block" type="submit">${icon("printer")} Print ${n === 1 ? "1 card" : `${n} cards`}</button>
       </div>
     </form>`;
 }
 
-function renderPrintCard(g, no) {
+function renderPrintCard(g, no, style) {
   const cells = buildCard(g, no);
-  return `<section class="pcard">
-    <header class="pcard-head">
-      <span class="pcard-brand">Music Bingo</span>
-      <span class="pcard-no">Card ${no}</span>
-      <span class="pcard-code">Game ${esc(g.code)}</span>
-    </header>
-    <div class="pgrid g${g.size}">
+  const k = g.size;
+  return `<section class="pc pc-${style} g${k}">
+    <aside class="pc-side">
+      <p class="pc-brand"><span>Music</span><span>Bingo</span></p>
+      <div class="pc-no"><small>Card</small><b>${no}</b></div>
+      <dl class="pc-meta">
+        <div><dt>Game</dt><dd>${esc(g.code)}</dd></div>
+        <div><dt>Songs</dt><dd>${esc(setLabel(g.sets))}<br>${esc(decadeLabel(g.mask))}</dd></div>
+      </dl>
+      <ol class="pc-how">
+        <li>Hear a song on your card? Cross it out.</li>
+        <li>${k === 4 ? "Four" : "Five"} in a row, any direction: shout <b>Bingo!</b></li>
+        <li>Then keep going for the full card.</li>
+      </ol>
+      <span class="pc-disc" aria-hidden="true"><i></i></span>
+    </aside>
+    <div class="pc-grid">
       ${cells
-        .map((id) => {
-          if (id === null) return `<div class="pcell is-free">FREE</div>`;
+        .map((id, i) => {
+          if (id === null) return `<div class="pc-c pc-free"><span class="pc-star">${STAR}</span><b>Free</b></div>`;
           const s = SONGS[id];
-          return `<div class="pcell ${fit(tileTitle(s.title))}"><b>${esc(tileTitle(s.title))}</b><span>${esc(s.artist)}</span></div>`;
+          const tone = ((i % k) + Math.floor(i / k)) % k;
+          return `<div class="pc-c t${tone}"><span class="pc-t">${words(tileTitle(s.title))}</span><span class="pc-a">${esc(s.artist)}</span></div>`;
         })
         .join("")}
     </div>
   </section>`;
 }
 
-function printCards(n) {
+// Same idea as fitTitles(), for printed squares: shrink the title until its widest word fits
+// and title plus artist fit in the square. Sizes are in CSS px (1pt = 1.333px).
+function fitPrint(scope) {
+  for (const c of scope.querySelectorAll(".pc-c:not(.pc-free)")) {
+    const t = c.querySelector(".pc-t");
+    const a = c.querySelector(".pc-a");
+    t.style.fontSize = a.style.fontSize = "";
+    t.classList.remove("can-break");
+    const cs = getComputedStyle(c);
+    const room = c.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    let size = parseFloat(getComputedStyle(t).fontSize);
+    const min = size * 0.6;
+    let widest = 0;
+    t.querySelectorAll(".w").forEach((w) => (widest = Math.max(widest, w.getBoundingClientRect().width)));
+    if (widest > room) {
+      const fit = (size * room) / widest - 0.3;
+      if (fit < min) t.classList.add("can-break");
+      size = Math.max(min, fit);
+      t.style.fontSize = `${size}px`;
+    }
+    const over = () => c.scrollHeight > c.clientHeight + 0.5;
+    while (over() && size > min) {
+      size = Math.max(min, size - 0.4);
+      t.style.fontSize = `${size}px`;
+    }
+    let as = parseFloat(getComputedStyle(a).fontSize);
+    while (over() && as > 7) {
+      as -= 0.4;
+      a.style.fontSize = `${as}px`;
+    }
+  }
+}
+
+// The preview is the real card at full size, scaled down to the screen.
+function scalePreview() {
+  const box = root.querySelector(".pc-preview");
+  if (!box) return;
+  const inner = box.querySelector(".pc-scale");
+  const k = box.clientWidth / inner.offsetWidth;
+  inner.style.transform = `scale(${k})`;
+  box.style.height = `${inner.offsetHeight * k}px`;
+}
+
+function printPreview() {
+  if (!root.querySelector(".pc-preview")) return;
+  scalePreview();
+  fitPrint(root);
+}
+
+async function printCards(n) {
   const g = hostGame();
-  printRoot.innerHTML = [...Array(n)].map((_, i) => renderPrintCard(g, i + 1)).join("");
+  const style = ui.printStyle;
+  const sheets = [];
+  for (let no = 1; no <= n; no += 2) {
+    sheets.push(`<div class="psheet">
+      ${renderPrintCard(g, no, style)}
+      <div class="pcut">${SCISSORS}</div>
+      ${no + 1 <= n ? renderPrintCard(g, no + 1, style) : `<section class="pc pc-empty"></section>`}
+    </div>`);
+  }
+  printRoot.innerHTML = sheets.join("");
+  // Measure only once the card fonts are in, or the squares get sized for a stand-in font.
+  if (document.fonts) {
+    void printRoot.offsetHeight;
+    await Promise.all(["750 12px Bricolage", "800 12px Bricolage", "500 12px Figtree", "600 12px Figtree"].map((f) => document.fonts.load(f).catch(() => {})));
+    await document.fonts.ready;
+  }
+  fitPrint(printRoot);
   window.print();
 }
 
@@ -860,6 +963,11 @@ const actions = {
       el.classList.remove("is-copied");
     }, 1600);
   },
+  "print-style": (el) => {
+    ui.printStyle = el.value === "mono" ? "mono" : "color";
+    store.set("st.mb.pstyle.v1", ui.printStyle);
+    render({ focus: `input[name="pstyle"][value="${ui.printStyle}"]`, keepScroll: true });
+  },
   size: (el) => {
     ui.size = Number(el.value);
     render({ focus: `input[name="size"][value="${ui.size}"]` });
@@ -994,6 +1102,11 @@ root.addEventListener("change", (e) => {
 });
 
 root.addEventListener("input", (e) => {
+  if (e.target.id === "print-n") {
+    const n = Math.round(Number(e.target.value));
+    const btn = e.target.form?.querySelector('button[type="submit"]');
+    if (btn && n >= 1 && n <= PRINT_MAX) btn.innerHTML = `${icon("printer")} Print ${n === 1 ? "1 card" : `${n} cards`}`;
+  }
   if (e.target.id === "join-code") {
     const el = e.target;
     const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
