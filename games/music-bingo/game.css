@@ -1309,7 +1309,6 @@ button.cell:active {
 }
 
 .pc {
-  --ink-p: #16181b;
   --gap: 1.4mm;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 124mm;
@@ -1318,7 +1317,7 @@ button.cell:active {
   height: 148mm;
   padding: 11mm 11mm 12mm;
   background: #fff;
-  color: var(--ink-p);
+  color: #16181b;
   font-family: var(--font-body);
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
@@ -1440,7 +1439,6 @@ button.cell:active {
   width: 38mm;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: repeating-radial-gradient(circle, #2c2f35 0 0.25mm, #16181b 0.25mm 0.9mm);
 }
 
 .pc-disc i {
@@ -1534,135 +1532,99 @@ button.cell:active {
   height: 8mm;
 }
 
-/* Colour */
+/* Looks: both share the same layout, rounded strip and rounded squares; each sets its own colours. */
 
-.pc-color .pc-side {
+.pc-color {
+  --panel: #ff5a36;
+  --panel-ink: #16181b;
+  --no-bg: #fff;
+  --no-ink: #16181b;
+  --bullet-bg: #16181b;
+  --bullet-ink: #fff;
+  --groove-a: #2c2f35;
+  --groove-b: #16181b;
+  --label: #ffc21a;
+  --t0: #ffd8cc;
+  --t1: #ffeaa8;
+  --t2: #c6efd9;
+  --t3: #d2e5ff;
+  --t4: #e5dbff;
+  --tile-w: 0mm;
+  --tile-line: transparent;
+  --artist: #3a3f46;
+  --free: #ffc21a;
+  --free-ink: #16181b;
+}
+
+.pc-mono {
+  --panel: #000;
+  --panel-ink: #fff;
+  --no-bg: #fff;
+  --no-ink: #000;
+  --bullet-bg: #fff;
+  --bullet-ink: #000;
+  --groove-a: #3b3b3b;
+  --groove-b: #000;
+  --label: #fff;
+  --t0: #fff;
+  --t1: #fff;
+  --t2: #fff;
+  --t3: #fff;
+  --t4: #fff;
+  --tile-w: 0.35mm;
+  --tile-line: #000;
+  --artist: #000;
+  --free: #000;
+  --free-ink: #fff;
+}
+
+.pc-side {
   border-radius: 4mm;
-  background: #ff5a36;
+  background: var(--panel);
+  color: var(--panel-ink);
 }
 
-.pc-color .pc-no {
-  background: #fff;
+.pc-no {
+  background: var(--no-bg);
+  color: var(--no-ink);
 }
 
-.pc-color .pc-meta dt {
-  opacity: 0.75;
+.pc-meta dt {
+  opacity: 0.8;
 }
 
-.pc-color .pc-how li::before {
-  background: var(--ink-p);
-  color: #ff5a36;
+.pc-how li::before {
+  background: var(--bullet-bg);
+  color: var(--bullet-ink);
 }
 
-.pc-color .pc-disc i {
-  background: #ffc21a;
+.pc-disc {
+  background: repeating-radial-gradient(circle, var(--groove-a) 0 0.25mm, var(--groove-b) 0.25mm 0.9mm);
 }
 
-.pc-color .pc-c {
+.pc-disc i {
+  background: var(--label);
+}
+
+.pc-c {
+  border: var(--tile-w) solid var(--tile-line);
   border-radius: 2.2mm;
 }
 
-.pc-color .t0 { background: #ffd8cc; }
-.pc-color .t1 { background: #ffeaa8; }
-.pc-color .t2 { background: #c6efd9; }
-.pc-color .t3 { background: #d2e5ff; }
-.pc-color .t4 { background: #e5dbff; }
+.pc .t0 { background: var(--t0); }
+.pc .t1 { background: var(--t1); }
+.pc .t2 { background: var(--t2); }
+.pc .t3 { background: var(--t3); }
+.pc .t4 { background: var(--t4); }
 
-.pc-color .pc-a {
-  color: #3a3f46;
+.pc-a {
+  color: var(--artist);
 }
 
-.pc-color .pc-free {
-  background: radial-gradient(circle, #ff5a36 0 31%, transparent 32%),
-    repeating-radial-gradient(circle, #2c2f35 0 0.25mm, #16181b 0.25mm 0.9mm);
-  color: var(--ink-p);
-}
-
-.pc-color .pc-free .pc-star {
-  display: none;
-}
-
-.pc-color .pc-free b {
-  font-size: 8.5pt;
-  letter-spacing: 0.08em;
-}
-
-/* Black & white */
-
-.pc-mono {
-  --gap: 0;
-}
-
-.pc-mono .pc-side {
-  padding: 0 1mm 0 0;
-  border-top: 2.4mm solid #000;
-}
-
-.pc-mono .pc-brand {
-  margin-top: 4mm;
-  font-size: 27pt;
-  text-transform: uppercase;
-  letter-spacing: -0.02em;
-}
-
-.pc-mono .pc-brand span:last-child {
-  -webkit-text-stroke: 0.35mm #000;
-  color: #fff;
-}
-
-.pc-mono .pc-no {
-  background: #000;
-  color: #fff;
-  border-radius: 0;
-}
-
-.pc-mono .pc-meta {
-  padding-top: 2.5mm;
-  border-top: 0.35mm solid #000;
-}
-
-.pc-mono .pc-how {
-  padding-top: 2.5mm;
-  border-top: 0.35mm solid #000;
-}
-
-.pc-mono .pc-how li::before {
-  background: #000;
-  color: #fff;
-}
-
-.pc-mono .pc-disc {
-  display: none;
-}
-
-.pc-mono .pc-grid {
-  border: 0.9mm solid #000;
-}
-
-.pc-mono .pc-c {
-  border-right: 0.3mm solid #000;
-  border-bottom: 0.3mm solid #000;
-  color: #000;
-}
-
-.pc-mono.g5 .pc-c:nth-child(5n),
-.pc-mono.g4 .pc-c:nth-child(4n) {
-  border-right: 0;
-}
-
-.pc-mono.g5 .pc-c:nth-child(n + 21),
-.pc-mono.g4 .pc-c:nth-child(n + 13) {
-  border-bottom: 0;
-}
-
-.pc-mono .pc-a {
-  color: #000;
-  font-style: italic;
-}
-
-.pc-mono .pc-free {
-  background: #000;
-  color: #fff;
+.pc .pc-free {
+  border-color: var(--free);
+  background: var(--free);
+  color: var(--free-ink);
 }
 
 /* Sheets: only exist while printing */
