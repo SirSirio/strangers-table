@@ -6,10 +6,9 @@ const KEY_HOST = "st.mb.host.v1";
 const KEY_CARD = "st.mb.card.v1";
 
 const ALPHA = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0, 1, I or O: easy to read out loud
-const PRIZES = [
-  { id: "line", label: "One line", short: "a line" },
-  { id: "full", label: "Full card", short: "a full card" },
-];
+// How many songs one game uses, and how many prizes it has. Both are part of the game code.
+const LENGTHS = [30, 45, 60];
+const PRIZE_COUNTS = [2, 3, 4, 5];
 const PRINT_MAX = 60;
 
 /* ---------- Storage (never throws: private mode or full storage just means no saving) ---------- */
@@ -79,41 +78,47 @@ function listWords(words) {
 }
 
 /* ---------- Game codes ----------
-   4 characters = 20 bits: decades (4), card size (1), song list version (3),
-   song sets (2: international, Italian), seed (10).
+   5 characters = 25 bits: decades (4), card size (1), song list version (3), song sets (2:
+   international, Italian), game length (2), prizes (2), seed (11).
    Everything a phone needs to rebuild any card is inside the code, so it works offline. */
 
-function encodeCode({ mask, size, ver, sets, seed }) {
-  let n = (seed << 10) | (sets << 8) | (ver << 5) | ((size === 4 ? 1 : 0) << 4) | mask;
+const CODE_LEN = 5;
+
+function encodeCode({ mask, size, ver, sets, len, prizes, seed }) {
+  let n = seed * 16384 + ((prizes << 12) | (len << 10) | (sets << 8) | (ver << 5) | ((size === 4 ? 1 : 0) << 4) | mask);
   let s = "";
-  for (let i = 0; i < 4; i++) {
-    s = ALPHA[n & 31] + s;
-    n >>>= 5;
+  for (let i = 0; i < CODE_LEN; i++) {
+    s = ALPHA[n % 32] + s;
+    n = Math.floor(n / 32);
   }
   return s;
 }
 
 function decodeCode(input) {
   const s = String(input || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (!s) return { error: "Type the 4-character code the host is showing." };
-  if (s.length !== 4) return { error: "Game codes have exactly 4 characters." };
+  if (!s) return { error: "Type the 5-character code the host is showing." };
+  if (s.length === 4) return { error: "That's a code from an older version of the game. Ask the host for the new 5-character code." };
+  if (s.length !== CODE_LEN) return { error: "Game codes have exactly 5 characters." };
   let n = 0;
   for (const ch of s) {
     const k = ALPHA.indexOf(ch);
     if (k < 0) return { error: "That's not a game code. Codes never use 0, 1, I or O." };
     n = n * 32 + k;
   }
-  const mask = n & 15;
-  const size = (n >> 4) & 1 ? 4 : 5;
-  const ver = (n >> 5) & 7;
-  const sets = (n >> 8) & 3;
-  const seed = n >>> 10;
-  if (!mask || !ver || !sets) return { error: "That's not a game code. Check it with the host." };
+  const low = n % 16384;
+  const seed = Math.floor(n / 16384);
+  const mask = low & 15;
+  const size = (low >> 4) & 1 ? 4 : 5;
+  const ver = (low >> 5) & 7;
+  const sets = (low >> 8) & 3;
+  const len = (low >> 10) & 3;
+  const prizes = (low >> 12) & 3;
+  if (!mask || !ver || !sets || len >= LENGTHS.length) return { error: "That's not a game code. Check it with the host." };
   if (ver !== DATA_VERSION) {
     // Different song lists would mean different cards, so never guess.
     return { error: "That code doesn't match this version of the game. Check it with the host. If it's right, both of you reload this page with internet, and the host starts a new game." };
   }
-  return { code: s, mask, size, ver, sets, seed };
+  return { code: s, mask, size, ver, sets, len, prizes, seed };
 }
 
 const decadesOf = (mask) => DECADES.filter((d) => mask & (1 << d.id));
@@ -125,34 +130,58 @@ const poolFor = (g) => SONGS.filter((s) => g.mask & (1 << s.decade) && inSets(s,
 const songsNeeded = (size) => (size === 5 ? 24 : 16);
 const cellCount = (size) => size * size;
 
+// The songs one game plays: a fixed pick of 30, 45 or 60 from the chosen mix, in a fixed order.
+// Every phone gets the same pick and order from the code, so a reopened game plays the same songs.
+function deckFor(g) {
+  const rand = seeded(hashStr(`${g.code}:deck`));
+  return shuffle(poolFor(g), rand).slice(0, LENGTHS[g.len]);
+}
+
 // Card cells: song ids, with null for the free space in the middle of a 5x5 card.
 function buildCard(g, cardNo) {
   const rand = seeded(hashStr(`${g.code}:${cardNo}`));
   const need = cellCount(g.size) - (g.size === 5 ? 1 : 0);
-  const songs = shuffle(poolFor(g), rand).slice(0, need).map((s) => s.id);
+  const songs = shuffle(deckFor(g), rand).slice(0, need).map((s) => s.id);
   if (g.size === 5) songs.splice(12, 0, null);
   return songs;
 }
 
+// A line is a full row. Rows are easy to check on paper, and on the pandoro cards they're its tiers.
 function linesFor(size) {
-  const lines = [];
-  for (let r = 0; r < size; r++) lines.push([...Array(size)].map((_, c) => r * size + c));
-  for (let c = 0; c < size; c++) lines.push([...Array(size)].map((_, r) => r * size + c));
-  lines.push([...Array(size)].map((_, i) => i * size + i));
-  lines.push([...Array(size)].map((_, i) => i * size + (size - 1 - i)));
-  return lines;
+  return [...Array(size)].map((_, r) => [...Array(size)].map((_, c) => r * size + c));
 }
+
+// The prizes of a game, in order: 1 line, 2 lines, ... and always the full card last.
+// A 4x4 card has 4 rows, so it tops out at 3 lines before the full card.
+function prizesFor(g) {
+  const lineRounds = Math.min(PRIZE_COUNTS[g.prizes] - 1, g.size - 1);
+  const list = [...Array(lineRounds)].map((_, i) => ({
+    lines: i + 1,
+    label: i ? `${i + 1} lines` : "1 line",
+    short: i ? `${i + 1} lines` : "a line",
+  }));
+  list.push({ lines: 0, label: "Full card", short: "a full card" });
+  return list;
+}
+
+const prizeSteps = (g) => prizesFor(g).map((p) => p.label.toLowerCase()).join(" → ");
+
+// Has this card reached the prize? Lines can come from any rows.
+const reaches = (p, prize) => (prize.lines ? p.done.length >= prize.lines || p.full : p.full);
 
 // How far a card is from each prize, given which cells count as marked.
 function progress(size, isMarked) {
   const lines = linesFor(size);
   const done = lines.filter((line) => line.every(isMarked));
-  const bestLeft = Math.min(...lines.map((line) => line.filter((i) => !isMarked(i)).length));
+  const left = lines.map((line) => line.filter((i) => !isMarked(i)).length).sort((a, b) => a - b);
   const total = cellCount(size);
   let marked = 0;
   for (let i = 0; i < total; i++) if (isMarked(i)) marked++;
-  return { done, bestLeft, full: marked === total, fullLeft: total - marked };
+  return { done, left, full: marked === total, fullLeft: total - marked };
 }
+
+// Songs still missing for a prize: the n emptiest-to-fill rows, or the whole card.
+const missingFor = (p, prize) => (prize.lines ? p.left.slice(0, prize.lines).reduce((a, b) => a + b, 0) : p.fullLeft);
 
 // Bingo squares are small: shrink titles with long words so they never break mid-word.
 function fit(title) {
@@ -194,6 +223,8 @@ const ui = {
   mask: 15,
   sets: 1,
   size: 5,
+  len: 1,
+  prizes: 2,
   joinCode: "",
   joinError: "",
   reopenCode: "",
@@ -202,7 +233,8 @@ const ui = {
   checkResult: null,
   printCount: 10,
   printStyle: store.get("st.mb.pstyle.v1", "color") === "mono" ? "mono" : "color",
-  printPalette: store.get("st.mb.palette.v1", "retro"),
+  printPalette: store.get("st.mb.palette.v1", "navy"),
+  printLayout: store.get("st.mb.playout.v1", "a5"),
   shareNote: "",
   cardWins: 0,
 };
@@ -214,12 +246,12 @@ const called = () => host.order.slice(0, host.pos);
 const current = () => (host.pos ? SONGS[host.order[host.pos - 1]] : null);
 
 // A new game, or (with a seed) the game behind an existing code, e.g. one with printed cards.
-function newHost(mask, sets, size, seed = Math.floor(Math.random() * 1024)) {
-  const code = encodeCode({ mask, size, ver: DATA_VERSION, sets, seed });
+function newHost({ mask, sets, size, len, prizes, seed = Math.floor(Math.random() * 2048) }) {
+  const code = encodeCode({ mask, size, ver: DATA_VERSION, sets, len, prizes, seed });
   const g = decodeCode(code);
   host = {
     code,
-    order: shuffle(poolFor(g).map((s) => s.id)),
+    order: deckFor(g).map((s) => s.id),
     pos: 0,
     prize: 0,
     winners: [],
@@ -386,7 +418,7 @@ function renderIntro() {
 
     <ol class="steps">
       <li><span class="step-icon">${icon("vinyl-record")}</span>
-        <div><strong>Host a game</strong><p>Pick the songs and decades. You get a 4-letter code for the table.</p></div></li>
+        <div><strong>Host a game</strong><p>Pick the songs and decades. You get a 5-letter code for the table.</p></div></li>
       <li><span class="step-icon">${icon("ticket")}</span>
         <div><strong>Grab a card</strong><p>Everyone opens this page and types the code, or plays on a printed card.</p></div></li>
       <li><span class="step-icon">${icon("speaker-high")}</span>
@@ -423,8 +455,8 @@ function renderReopen() {
     <form class="stack" data-form="reopen" novalidate>
       <div class="field">
         <label class="label" for="reopen-code">Game code</label>
-        <input class="input code-input" id="reopen-code" name="code" maxlength="4" autocomplete="off" autocorrect="off"
-          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QX"
+        <input class="input code-input" id="reopen-code" name="code" maxlength="5" autocomplete="off" autocorrect="off"
+          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QXM"
           value="${esc(ui.reopenCode)}" aria-describedby="reopen-err" ${ui.reopenError ? 'aria-invalid="true"' : ""}>
         <p class="field-error" id="reopen-err" role="alert">${esc(ui.reopenError)}</p>
       </div>
@@ -484,6 +516,29 @@ function renderSetup() {
       <p class="helper">${ui.size === 5 ? "24 songs and a free space in the middle. The classic." : "16 songs. Quicker games, good for small groups."}</p>
     </fieldset>
 
+    <fieldset class="seg">
+      <legend class="label">How long?</legend>
+      <div class="seg-row">
+        ${LENGTHS.map(
+          (n, i) => `<label class="seg-opt"><input type="radio" name="len" value="${i}" ${ui.len === i ? "checked" : ""} data-action="len">
+            <span>${Math.min(n, count) || n} songs</span></label>`
+        ).join("")}
+      </div>
+      <p class="helper">About ${Math.min(LENGTHS[ui.len], count) || LENGTHS[ui.len]} minutes if you play a minute of each song. The full card comes near the end.</p>
+    </fieldset>
+
+    <fieldset class="seg">
+      <legend class="label">How many prizes?</legend>
+      <div class="seg-row">
+        ${PRIZE_COUNTS.map((n, i) => {
+          const off = ui.size === 4 && n === 5;
+          return `<label class="seg-opt ${off ? "is-off" : ""}"><input type="radio" name="prizes" value="${i}" ${ui.prizes === i ? "checked" : ""} ${off ? "disabled" : ""} data-action="prizes">
+            <span>${n}</span></label>`;
+        }).join("")}
+      </div>
+      <p class="helper">Winners, in order: ${esc(prizeSteps({ size: ui.size, prizes: ui.prizes }))}. A line is a full row.</p>
+    </fieldset>
+
     <div class="actions sticky-actions">
       <button class="btn btn-primary btn-block" data-action="create" ${note ? "disabled" : ""}>Get a game code ${icon("arrow-right")}</button>
     </div>`;
@@ -499,9 +554,10 @@ function renderShare() {
       <h1 class="code" aria-label="Game code ${esc(host.code.split("").join(" "))}">${esc(host.code)}</h1>
       <ul class="share-meta">
         <li>${icon("music-notes")} ${esc(mixLabel(g))}</li>
-        <li>${icon("ticket")} ${g.size} × ${g.size} cards</li>
+        <li>${icon("ticket")} ${g.size} × ${g.size} cards, ${host.order.length} songs</li>
+        <li>${icon("trophy")} ${esc(prizeSteps(g))}</li>
       </ul>
-      <p class="share-note">Each phone gets its own card with a number. Write down a winner's number when they shout Bingo, you check it here.</p>
+      <p class="share-note">Each phone gets its own card with a number. Write down a winner's number when they shout Bingo, you check it here. "Save playlist" downloads this game's songs, in order, as a file that works offline.</p>
     </div>
     <div class="actions">
       <button class="btn btn-ink btn-block" data-action="go-call">${host.pos ? "Back to the music" : "Start the music"} ${icon("arrow-right")}</button>
@@ -509,6 +565,7 @@ function renderShare() {
         <button class="btn btn-ghost-dark" data-action="share-link">${icon("share-network")} Share link</button>
         <button class="btn btn-ghost-dark" data-action="go-print">${icon("printer")} Print cards</button>
       </div>
+      <button class="btn btn-ghost-dark btn-block" data-action="save-playlist">${icon("music-notes")} Save playlist</button>
       <p class="share-status" role="status">${esc(ui.shareNote)}</p>
     </div>`;
 }
@@ -517,7 +574,7 @@ function renderShare() {
 
 function renderCall() {
   const song = current();
-  const prize = PRIZES[host.prize];
+  const prize = prizesFor(hostGame())[host.prize];
   const left = host.order.length - host.pos;
   const played = called()
     .slice()
@@ -547,6 +604,9 @@ function renderCall() {
       <span class="prize-pill">${icon("trophy")} Playing for ${prize.short}</span>
       <button class="btn btn-text btn-sm" data-action="go-share">Code ${esc(host.code)}</button>
     </div>
+    <p class="prize-steps">${prizesFor(hostGame())
+      .map((pz, i) => `<span class="${i < host.prize ? "is-done" : i === host.prize ? "is-now" : ""}">${esc(pz.label)}</span>`)
+      .join("")}</p>
 
     ${now}
 
@@ -556,13 +616,14 @@ function renderCall() {
       ${
         left
           ? `<button class="btn btn-primary btn-block btn-lg" data-action="next">${icon("play")} ${song ? "Next song" : "Play the first song"}</button>`
-          : `<p class="helper center">That's every song in the mix.</p>`
+          : `<p class="helper center">That's every song in this game.</p>`
       }
       ${host.pos ? `<button class="btn btn-ink btn-block" data-action="go-check">${icon("magnifying-glass")} Someone shouted Bingo</button>` : ""}
       <div class="split">
         ${host.pos ? `<button class="btn btn-text" data-action="undo">${icon("arrow-u-up-left")} Undo last song</button>` : ""}
         <button class="btn btn-text" data-action="end-game">End game</button>
       </div>
+      <button class="btn btn-ghost btn-block" data-action="save-playlist">${icon("music-notes")} Save playlist</button>
     </div>
 
     ${
@@ -590,9 +651,8 @@ function checkCard(no) {
   const heard = new Set(called());
   const isMarked = (i) => cells[i] === null || heard.has(cells[i]);
   const p = progress(g.size, isMarked);
-  const prize = PRIZES[host.prize];
-  const win = prize.id === "line" ? p.done.length > 0 : p.full;
-  return { no, cells, size: g.size, heard, p, win };
+  const prize = prizesFor(g)[host.prize];
+  return { no, cells, size: g.size, heard, p, prize, win: reaches(p, prize) };
 }
 
 function renderMiniCard(res) {
@@ -603,7 +663,7 @@ function renderMiniCard(res) {
         if (id === null) return `<div class="cell is-free is-on" role="listitem"><span class="c-title">Free</span></div>`;
         const s = SONGS[id];
         const on = res.heard.has(id);
-        return `<div class="cell ${on ? "is-on" : ""} ${winning.has(i) && PRIZES[host.prize].id === "line" ? "is-win" : ""} ${fit(tileTitle(s.title))}" role="listitem">
+        return `<div class="cell ${on ? "is-on" : ""} ${winning.has(i) && res.prize.lines ? "is-win" : ""} ${fit(tileTitle(s.title))}" role="listitem">
           <span class="c-title">${words(tileTitle(s.title))}</span>
           <span class="sr-only">${on ? ", played" : ", not played yet"}</span>
         </div>`;
@@ -613,11 +673,11 @@ function renderMiniCard(res) {
 }
 
 function renderCheck() {
-  const prize = PRIZES[host.prize];
+  const prize = prizesFor(hostGame())[host.prize];
   const r = ui.checkResult;
   let result = "";
   if (r) {
-    const missing = prize.id === "line" ? r.p.bestLeft : r.p.fullLeft;
+    const missing = missingFor(r.p, prize);
     result = `
       <div class="verdict ${r.win ? "is-win" : "is-miss"}" role="status">
         <span class="verdict-icon">${icon(r.win ? "check-circle" : "x")}</span>
@@ -660,7 +720,8 @@ function renderCheck() {
 /* ----- End ----- */
 
 function renderEnd() {
-  const top = host.winners.find((w) => PRIZES[w.prize].id === "full");
+  const list = prizesFor(hostGame());
+  const top = host.winners.find((w) => !list[w.prize].lines);
   return `
     <div class="winner">
       <span class="winner-icon">${icon("confetti")}</span>
@@ -674,7 +735,7 @@ function renderEnd() {
             <h2>Winners</h2>
             <ul class="winners">
               ${host.winners
-                .map((w) => `<li><span>${esc(PRIZES[w.prize].label)}</span><b>Card ${w.card}</b><small>after song ${w.at}</small></li>`)
+                .map((w) => `<li><span>${esc(list[w.prize].label)}</span><b>Card ${w.card}</b><small>after song ${w.at}</small></li>`)
                 .join("")}
             </ul>
           </div>`
@@ -688,77 +749,91 @@ function renderEnd() {
 
 /* ----- Printed cards ----- */
 
-// Two landscape A5 cards on each A4 sheet: cut or fold along the dotted line.
+// Two layouts: two landscape A5 cards per A4 sheet (cut or fold), or one card per A4 shaped like a pandoro.
+const PRINT_LAYOUTS = [
+  { id: "a5", label: "2 per page", hint: "Two cards on each A4 sheet: cut or fold along the dotted line." },
+  { id: "pandoro", label: "Pandoro", hint: "One big card per A4 sheet, the songs stacked like a pandoro, with sugar falling like snow." },
+];
 const PRINT_STYLES = [
-  { id: "color", label: "Colour", hint: "Bright and cheerful, for a colour printer." },
+  { id: "color", label: "Colour", hint: "For a colour printer." },
   { id: "mono", label: "Black & white", hint: "Crisp black on white. Prints sharp on any printer." },
 ];
+// One colour each, on white squares. "Pandoro" is the holiday one.
 const PALETTES = [
-  { id: "retro", label: "Retro", dots: ["#1f5c5b", "#f7d58c", "#f2bba3", "#a8d5cb"] },
-  { id: "sunset", label: "Sunset", dots: ["#ff5a36", "#ffe5a3", "#ffc6d5", "#ffdcb8"] },
-  { id: "disco", label: "Disco", dots: ["#2b1b5e", "#ffa8cb", "#ffe066", "#86e3c6"] },
-  { id: "pastel", label: "Pastel", dots: ["#ff5a36", "#c6efd9", "#d2e5ff", "#e5dbff"] },
-  { id: "midnight", label: "New Year", dots: ["#0f1b3d", "#f2d891", "#e3e6ec", "#f6e7c1"] },
-  { id: "cenone", label: "Cenone", dots: ["#c8102e", "#f6c445", "#cfe8c4", "#fff1d6"] },
+  { id: "navy", label: "Navy", dots: ["#16264a", "#f2c14e"] },
+  { id: "ink", label: "Ink & yellow", dots: ["#16181b", "#ffc928"] },
+  { id: "forest", label: "Forest", dots: ["#1e5b45", "#f2c14e"] },
+  { id: "coral", label: "Coral", dots: ["#ff5a36", "#16181b"] },
+  { id: "tint", label: "Soft coral", dots: ["#ff5a36", "#ffe7de"] },
+  { id: "chess", label: "Cream", dots: ["#2a2d33", "#f4ead7"] },
+  { id: "pandoro", label: "Pandoro", dots: ["#14234a", "#f0b84e", "#fff"] },
 ];
-
-// The words on a printed card. The "cenone" palette swaps them for Italian New Year's jokes.
-const CARD_TEXT = {
-  en: (k, pal) => ({
-    tag: pal === "midnight" ? "New Year's Eve 2026" : "",
-    card: "Card",
-    game: "Game",
-    songs: "Songs",
-    sets: (g) => setLabel(g.sets),
-    decades: (g) => decadeLabel(g.mask),
-    how: [
-      "Hear a song on your card? Cross it out.",
-      `${k === 4 ? "Four" : "Five"} in a row, any direction: shout <b>Bingo!</b>`,
-      "Then keep going for the full card.",
-    ],
-    free: "Free",
-    freeNote: "",
-  }),
-  it: (k) => ({
-    tag: "Capodanno 2027 · edizione cenone",
-    card: "Cartella",
-    game: "Codice",
-    songs: "Canzoni",
-    sets: (g) => SETS.filter((t) => g.sets & t.bit).map((t) => (t.id ? "Italiane" : "Internazionali")).join(" + "),
-    decades: (g) => decadeLabel(g.mask).replace(" and ", " e "),
-    how: [
-      "Senti la canzone? Segnala. Sì, anche al quarto spumante.",
-      `${k === 4 ? "Quattro" : "Cinque"} in fila: urla <b>BINGO!</b> Non tombola, zio.`,
-      "Poi avanti fino alla cartella piena. A mezzanotte si bacia, non si bara.",
-    ],
-    free: "Gratis",
-    freeNote: "come i botti del vicino",
-  }),
-};
 const STAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.4 1.3 6.4L12 17l-5.6 3.2 1.3-6.4-4.8-4.4 6.4-.7z" fill="currentColor"/></svg>`;
 const SCISSORS = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 18M8.6 16.4 20 6"/></svg>`;
+
+// Falling sugar: dots at fixed spots, the same on every card.
+function snow(color, count, seed, maxMm = 0.55) {
+  const rand = seeded(seed);
+  return [...Array(count)]
+    .map(() => {
+      const r = (0.2 + rand() * maxMm).toFixed(2);
+      return `radial-gradient(circle at ${(rand() * 100).toFixed(1)}% ${(rand() * 100).toFixed(1)}%, ${color} 0 ${r}mm, transparent ${(+r + 0.12).toFixed(2)}mm)`;
+    })
+    .join(",");
+}
+
+// A small pandoro: golden ridges with a cap of icing sugar.
+function pandoroArt() {
+  const n = 8, by = 112, ty = 26, bx0 = 6, bx1 = 94, tx0 = 33, tx1 = 67;
+  const fills = ["#d4912c", "#f0b84e", "#e3a33c", "#f7cc6a", "#eab048", "#f7cc6a", "#e3a33c", "#c98426"];
+  const X = (a, b, i) => a + ((b - a) * i) / n;
+  let ridges = "";
+  for (let i = 0; i < n; i++) {
+    const b0 = X(bx0, bx1, i), b1 = X(bx0, bx1, i + 1), t0 = X(tx0, tx1, i), t1 = X(tx0, tx1, i + 1);
+    const c = (b, t) => `${(t + (b - t) * 0.28).toFixed(1)} 66`;
+    ridges += `<path d="M${b0.toFixed(1)} ${by} Q${c(b0, t0)} ${t0.toFixed(1)} ${ty} L${t1.toFixed(1)} ${ty} Q${c(b1, t1)} ${b1.toFixed(1)} ${by} L${((b0 + b1) / 2).toFixed(1)} ${by + 4} Z" fill="${fills[i]}"/>`;
+  }
+  return `<svg class="pandoro" viewBox="0 0 100 122" aria-hidden="true">
+    <ellipse cx="50" cy="116" rx="49" ry="4.5" fill="#fff"/>${ridges}
+    <path d="M27 34 C28 22 40 18 50 18 C60 18 72 22 73 34 C70 41 67 33 65 40 C63 47 60 38 58 43 C56 50 52 40 50 45 C48 51 45 39 43 44 C41 49 38 37 36 42 C33 46 28 41 27 34 Z" fill="#fff"/>
+  </svg>`;
+}
+
+const howToWin = (g) => [
+  "Hear a song on your card? Cross it out.",
+  `Prizes, in order: ${esc(prizeSteps(g))}.`,
+  "A line is a full row. Got it? Shout <b>Bingo!</b>",
+];
 
 function renderPrint() {
   const g = hostGame();
   const n = ui.printCount;
+  const layout = PRINT_LAYOUTS.find((l) => l.id === ui.printLayout) || PRINT_LAYOUTS[0];
   const style = PRINT_STYLES.find((s) => s.id === ui.printStyle) || PRINT_STYLES[0];
+  const seg = (name, items, current, action) =>
+    `<div class="seg-row">${items
+      .map(
+        (s) => `<label class="seg-opt"><input type="radio" name="${name}" value="${s.id}" ${s.id === current ? "checked" : ""} data-action="${action}">
+          <span>${s.label}</span></label>`
+      )
+      .join("")}</div>`;
   return `
     <h1>Print cards</h1>
     <p class="hint">For players without a phone. Printed cards are numbered from 1, and phone cards from 1000, so they never clash.</p>
 
     <form class="stack" data-form="print" novalidate>
       <fieldset class="seg">
+        <legend class="label">Layout</legend>
+        ${seg("playout", PRINT_LAYOUTS, layout.id, "print-layout")}
+        <p class="helper">${layout.hint}</p>
+      </fieldset>
+      <fieldset class="seg">
         <legend class="label">Look</legend>
-        <div class="seg-row">
-          ${PRINT_STYLES.map(
-            (s) => `<label class="seg-opt"><input type="radio" name="pstyle" value="${s.id}" ${s.id === style.id ? "checked" : ""} data-action="print-style">
-              <span>${s.label}</span></label>`
-          ).join("")}
-        </div>
+        ${seg("pstyle", PRINT_STYLES, style.id, "print-style")}
         <p class="helper">${style.hint}</p>
       </fieldset>
       ${
-        style.id === "color"
+        style.id === "color" && layout.id === "a5"
           ? `<fieldset class="speakers">
         <legend class="label">Colours</legend>
         <div class="chip-row">
@@ -770,11 +845,11 @@ function renderPrint() {
       </fieldset>`
           : ""
       }
-      <div class="pc-preview" aria-hidden="true"><div class="pc-scale">${renderPrintCard(g, 1, style.id)}</div></div>
+      <div class="pc-preview" aria-hidden="true"><div class="pc-scale">${renderAnyCard(g, 1)}</div></div>
       <div class="field">
         <label class="label" for="print-n">How many cards?</label>
         <input class="input input-lg" id="print-n" name="n" type="number" inputmode="numeric" min="1" max="${PRINT_MAX}" value="${n}">
-        <p class="helper">Two cards on each A4 sheet: cut or fold along the dotted line. Print at 100% size, or pick "Save as PDF" to print later.</p>
+        <p class="helper">Print at 100% size, or pick "Save as PDF" to print later.</p>
         <p class="helper">Every card shows game code <b>${esc(g.code)}</b>. On the night, open "Host a game you printed" and type it, on any phone.</p>
       </div>
       <div class="actions">
@@ -784,37 +859,119 @@ function renderPrint() {
 }
 
 const palette = () => (PALETTES.some((p) => p.id === ui.printPalette) ? ui.printPalette : PALETTES[0].id);
+const printLayout = () => (ui.printLayout === "pandoro" ? "pandoro" : "a5");
+const renderAnyCard = (g, no) => (printLayout() === "pandoro" ? renderPandoroCard(g, no, ui.printStyle) : renderPrintCard(g, no, ui.printStyle));
+
+const tile = (s, cls = "", style = "") =>
+  `<div class="pc-c ${cls}" ${style ? `style="${style}"` : ""}><span class="pc-t">${words(tileTitle(s.title))}</span><span class="pc-a">${esc(s.artist)}</span></div>`;
 
 function renderPrintCard(g, no, style) {
   const cells = buildCard(g, no);
   const k = g.size;
   const pal = style === "color" ? palette() : "";
-  const tx = CARD_TEXT[pal === "cenone" ? "it" : "en"](k, pal);
-  return `<section class="pc pc-${style} ${pal ? `pal-${pal}` : ""} g${k}">
-    <aside class="pc-side">
-      ${tx.tag ? `<p class="pc-tag">${esc(tx.tag)}</p>` : ""}
+  const holiday = pal === "pandoro";
+  const side = holiday
+    ? `<p class="pc-tag">Capodanno 2027</p>
       <p class="pc-brand"><span>Music</span><span>Bingo</span></p>
-      <div class="pc-no"><small>${tx.card}</small><b>${no}</b></div>
+      <div class="hd-row"><div class="pc-no"><small>Card</small><b>${no}</b></div><div class="hd-code"><small>Game</small><b>${esc(g.code)}</b></div></div>
+      <div class="hd-scene" style="background-image:${snow("#fff", 38, 5, 0.6)}">${pandoroArt()}</div>`
+    : `<p class="pc-brand"><span>Music</span><span>Bingo</span></p>
+      <div class="pc-no"><small>Card</small><b>${no}</b></div>
       <dl class="pc-meta">
-        <div><dt>${tx.game}</dt><dd>${esc(g.code)}</dd></div>
-        <div><dt>${tx.songs}</dt><dd>${esc(tx.sets(g))}<br>${esc(tx.decades(g))}</dd></div>
+        <div><dt>Game</dt><dd>${esc(g.code)}</dd></div>
+        <div><dt>Songs</dt><dd>${esc(setLabel(g.sets))}<br>${esc(decadeLabel(g.mask))}</dd></div>
       </dl>
-      <span class="pc-fill" aria-hidden="true"></span>
-      <ol class="pc-how">
-        ${tx.how.map((h) => `<li>${h}</li>`).join("")}
-      </ol>
-      <span class="pc-disc" aria-hidden="true"><i></i></span>
+      <span class="pc-fill" aria-hidden="true"></span>`;
+  return `<section class="pc pc-${style} ${pal ? `pal-${pal}` : ""} g${k}" ${holiday ? `style="background-image:${snow("#d5dcea", 70, 11, 0.5)}"` : ""}>
+    <aside class="pc-side">
+      ${side}
+      <ol class="pc-how">${howToWin(g).map((h) => `<li>${h}</li>`).join("")}</ol>
+      ${holiday ? "" : `<span class="pc-disc" aria-hidden="true"><i></i></span>`}
     </aside>
     <div class="pc-grid">
       ${cells
         .map((id, i) => {
-          if (id === null) return `<div class="pc-c pc-free"><span class="pc-star">${STAR}</span><b>${tx.free}</b>${tx.freeNote ? `<small>${tx.freeNote}</small>` : ""}</div>`;
-          const s = SONGS[id];
+          if (id === null) return `<div class="pc-c pc-free"><span class="pc-star">${STAR}</span><b>Free</b></div>`;
           const tone = ((i % k) + Math.floor(i / k)) % k;
-          return `<div class="pc-c t${tone}"><span class="pc-t">${words(tileTitle(s.title))}</span><span class="pc-a">${esc(s.artist)}</span></div>`;
+          return tile(SONGS[id], `t${tone} ${((i % k) + Math.floor(i / k)) % 2 ? "ch" : ""}`);
         })
         .join("")}
     </div>
+  </section>`;
+}
+
+// One card per A4, the grid drawn as a pandoro: each row is a tier, each column a golden ridge.
+// Units are millimetres on the 210 × 297 page.
+const PD = { top: 70, bottom: 244, topL: 50, topR: 160, botL: 10, botR: 200 };
+
+function renderPandoroCard(g, no, style) {
+  const cells = buildCard(g, no);
+  const k = g.size;
+  const mono = style === "mono";
+  const h = (PD.bottom - PD.top) / k;
+  const edge = (y, side) => {
+    const t = (y - PD.top) / (PD.bottom - PD.top);
+    return side ? PD.topR + (PD.botR - PD.topR) * t : PD.topL + (PD.botL - PD.topL) * t;
+  };
+  const X = (c, y) => edge(y, 0) + ((edge(y, 1) - edge(y, 0)) * c) / k;
+  const f = (v) => v.toFixed(2);
+  const gold = ["#f6cf73", "#efbd55"];
+  let shapes = "";
+  let tiles = "";
+  for (let r = 0; r < k; r++) {
+    const y0 = PD.top + r * h;
+    const y1 = y0 + h;
+    for (let c = 0; c < k; c++) {
+      const i = r * k + c;
+      const free = cells[i] === null;
+      const fill = mono ? (free ? "#000" : "#fff") : free ? "#fff" : gold[(c + r) % 2];
+      shapes += `<path d="M${f(X(c, y0))} ${f(y0)} L${f(X(c + 1, y0))} ${f(y0)} L${f(X(c + 1, y1))} ${f(y1)} L${f(X(c, y1))} ${f(y1)} Z" fill="${fill}"/>`;
+      // Text box: the tile's width at mid-height, a little inset.
+      const ym = (y0 + y1) / 2;
+      const w = X(c + 1, ym) - X(c, ym) - 3;
+      const left = X(c, ym) + 1.5;
+      const top = y0 + (r === 0 ? 4.5 : 1.6);
+      const ht = y1 - top - 1.6;
+      const pos = `left:${f(left)}mm;top:${f(top)}mm;width:${f(w)}mm;height:${f(ht)}mm`;
+      tiles += free
+        ? `<div class="pc-c pc-free pd-c" style="${pos}"><span class="pc-star">${STAR}</span><b>Free</b></div>`
+        : tile(SONGS[cells[i]], `pd-c pd-r${r}`, pos);
+    }
+  }
+  // Ridge and tier lines, then the pointed foot of each ridge.
+  const lineCol = mono ? "#000" : "#c98a2c";
+  let lines = "";
+  for (let c = 0; c <= k; c++) lines += `<line x1="${f(X(c, PD.top))}" y1="${PD.top}" x2="${f(X(c, PD.bottom))}" y2="${PD.bottom}"/>`;
+  for (let r = 0; r <= k; r++) {
+    const y = PD.top + r * h;
+    lines += `<line x1="${f(edge(y, 0))}" y1="${f(y)}" x2="${f(edge(y, 1))}" y2="${f(y)}"/>`;
+  }
+  let feet = "";
+  for (let c = 0; c < k; c++) {
+    const a = X(c, PD.bottom), b = X(c + 1, PD.bottom);
+    feet += `<path d="M${f(a)} ${PD.bottom} L${f((a + b) / 2)} ${PD.bottom + 4} L${f(b)} ${PD.bottom} Z" fill="${mono ? "#fff" : gold[c % 2]}" stroke="${lineCol}" stroke-width="0.35"/>`;
+  }
+  const sugar = `<path d="M${PD.topL - 3} ${PD.top + 2} C${PD.topL + 4} ${PD.top - 13} ${PD.topR - 4} ${PD.top - 13} ${PD.topR + 3} ${PD.top + 2}
+    C${PD.topR - 4} ${PD.top + 7} ${PD.topR - 9} ${PD.top + 1} ${PD.topR - 14} ${PD.top + 5} C${PD.topR - 20} ${PD.top + 9} ${PD.topR - 26} ${PD.top + 1} ${PD.topR - 32} ${PD.top + 4}
+    C${PD.topR - 40} ${PD.top + 8} ${PD.topR - 48} ${PD.top} ${105} ${PD.top + 4} C${PD.topL + 46} ${PD.top + 8} ${PD.topL + 38} ${PD.top + 1} ${PD.topL + 30} ${PD.top + 4}
+    C${PD.topL + 22} ${PD.top + 8} ${PD.topL + 14} ${PD.top} ${PD.topL + 8} ${PD.top + 5} C${PD.topL + 3} ${PD.top + 8} ${PD.topL - 1} ${PD.top + 4} ${PD.topL - 3} ${PD.top + 2} Z"
+    fill="#fff" stroke="${mono ? "#000" : "#e3d6bd"}" stroke-width="0.4"/>`;
+  return `<section class="pd pd-${style} g${k}" style="background-image:${snow(mono ? "#b9b9b9" : "#cdd6e6", 110, 23, 0.6)}">
+    <svg class="pd-art" viewBox="0 0 210 297" aria-hidden="true">
+      <ellipse cx="105" cy="${PD.bottom + 6}" rx="100" ry="5.5" fill="#fff" stroke="${mono ? "#000" : "#d9dde6"}" stroke-width="0.4"/>
+      ${feet}${shapes}
+      <g stroke="${lineCol}" stroke-width="${mono ? 0.35 : 0.3}">${lines}</g>
+      ${sugar}
+    </svg>
+    <header class="pd-head">
+      <div><p class="pd-tag">Capodanno 2027</p><p class="pd-brand">Music Bingo</p></div>
+      <div class="pd-no"><small>Card</small><b>${no}</b></div>
+    </header>
+    ${tiles}
+    <footer class="pd-foot">
+      <ol class="pc-how">${howToWin(g).map((x) => `<li>${x}</li>`).join("")}</ol>
+      <dl class="pd-meta"><div><dt>Game</dt><dd>${esc(g.code)}</dd></div><div><dt>Songs</dt><dd>${esc(setLabel(g.sets))}, ${esc(decadeLabel(g.mask))}</dd></div></dl>
+    </footer>
   </section>`;
 }
 
@@ -871,12 +1028,16 @@ async function printCards(n) {
   const g = hostGame();
   const style = ui.printStyle;
   const sheets = [];
-  for (let no = 1; no <= n; no += 2) {
-    sheets.push(`<div class="psheet">
+  if (printLayout() === "pandoro") {
+    for (let no = 1; no <= n; no++) sheets.push(`<div class="psheet">${renderPandoroCard(g, no, style)}</div>`);
+  } else {
+    for (let no = 1; no <= n; no += 2) {
+      sheets.push(`<div class="psheet">
       ${renderPrintCard(g, no, style)}
       <div class="pcut">${SCISSORS}</div>
       ${no + 1 <= n ? renderPrintCard(g, no + 1, style) : `<section class="pc pc-empty"></section>`}
     </div>`);
+    }
   }
   printRoot.innerHTML = sheets.join("");
   // Measure only once the card fonts are in, or the squares get sized for a stand-in font.
@@ -889,6 +1050,174 @@ async function printCards(n) {
   window.print();
 }
 
+/* ----- Saved playlist: one offline HTML file with the game's songs, ticks and a card checker ----- */
+
+function playlistHtml() {
+  const g = hostGame();
+  const deck = deckFor(g);
+  const at = new Map(deck.map((s, i) => [s.id, i]));
+  const data = {
+    code: g.code,
+    size: g.size,
+    mix: mixLabel(g),
+    prizes: prizesFor(g).map((p) => ({ lines: p.lines, label: p.label })),
+    deck: deck.map((s) => [s.title, s.artist, s.year]),
+    order: host.order.map((id) => at.get(id)),
+    played: host.pos,
+  };
+  const json = JSON.stringify(data).replace(/</g, "\\u003c");
+  const fns = [hashStr, seeded, shuffle].map((f) => f.toString()).join("\n");
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Bingo playlist, game ${esc(g.code)}</title>
+<style>
+:root{color-scheme:light;--ink:#16181b;--muted:#5f646d;--line:#d6d8d2;--bg:#f1f2ef;--card:#fbfbf9;--accent:#ff5a36}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:30px;line-height:1.1;margin:0 0 6px;letter-spacing:-.02em}
+h2{font-size:20px;margin:28px 0 10px}
+.meta{color:var(--muted);margin:0}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
+.steps li{padding:3px 10px;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--line);font-size:14px;font-weight:600}
+.box{background:var(--card);border-radius:18px;padding:16px;box-shadow:0 1px 0 rgb(0 0 0/.04),0 10px 26px -18px rgb(0 0 0/.3)}
+ol.songs{list-style:none;margin:0;padding:0}
+.songs li{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.songs li:last-child{border-bottom:0}
+.songs input{width:24px;height:24px;flex:none;accent-color:var(--ink)}
+.n{width:28px;flex:none;color:var(--muted);font-size:14px;text-align:right}
+.what{flex:1;min-width:0}
+.what b{display:block}
+.what span{color:var(--muted);font-size:14px}
+li.done .what b{text-decoration:line-through;color:var(--muted)}
+.acts{display:flex;gap:4px;flex:none}
+.acts a,.acts button{border:0;border-radius:99px;padding:6px 10px;background:#e6e7e2;color:var(--ink);font:600 13px system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.acts button.ok{background:#2f9e62;color:#fff}
+form{display:flex;gap:8px}
+input[type=number]{flex:1;min-width:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;font-size:18px}
+form button{border:0;border-radius:12px;padding:0 18px;background:var(--ink);color:#fff;font-weight:700;font-size:16px;cursor:pointer}
+.verdict{margin:14px 0 10px;font-weight:700;font-size:18px}
+.grid{display:grid;gap:4px}
+.cell{aspect-ratio:1;display:grid;place-items:center;padding:4px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);font-size:12px;line-height:1.15;text-align:center;overflow:hidden}
+.cell.on{background:var(--ink);color:#fff;box-shadow:none}
+.cell.row{background:var(--accent);color:var(--ink)}
+.note{color:var(--muted);font-size:14px}
+button.reset{margin-top:12px;border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Music Bingo, game <span id="code"></span></h1>
+  <p class="meta" id="mix"></p>
+  <ul class="steps" id="steps"></ul>
+  <p class="note">This file works offline. Tick each song when you play it: your ticks are saved in this browser. Cards are checked against the ticked songs.</p>
+
+  <h2>Check a card</h2>
+  <div class="box">
+    <form id="check"><input type="number" id="no" min="1" max="9999" placeholder="Card number" aria-label="Card number"><button>Check</button></form>
+    <div id="result"></div>
+  </div>
+
+  <h2>Songs, in order</h2>
+  <div class="box"><ol class="songs" id="songs"></ol><button class="reset" id="reset">Untick all</button></div>
+</main>
+<script>
+const D = ${json};
+${fns}
+const KEY = "mb.playlist." + D.code;
+let played = new Set();
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) played = new Set(s); else D.order.slice(0, D.played).forEach((i) => played.add(i)); } catch { D.order.slice(0, D.played).forEach((i) => played.add(i)); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...played])); } catch {} };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const q = (s) => encodeURIComponent(s[0] + " " + s[1]);
+document.getElementById("code").textContent = D.code;
+document.getElementById("mix").textContent = D.mix + ". " + D.size + " × " + D.size + " cards. A line is a full row.";
+document.getElementById("steps").innerHTML = D.prizes.map((p) => "<li>" + esc(p.label) + "</li>").join("");
+
+function drawSongs() {
+  document.getElementById("songs").innerHTML = D.order.map((i, n) => {
+    const s = D.deck[i];
+    return '<li class="' + (played.has(i) ? "done" : "") + '"><span class="n">' + (n + 1) + '</span><input type="checkbox" data-i="' + i + '" ' + (played.has(i) ? "checked" : "") + ' aria-label="Played: ' + esc(s[0]) + '">' +
+      '<div class="what"><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + ", " + s[2] + '</span></div>' +
+      '<div class="acts"><button type="button" data-copy="' + i + '">Copy</button><a href="https://music.youtube.com/search?q=' + q(s) + '" target="_blank" rel="noopener">YouTube</a></div></li>';
+  }).join("");
+}
+
+function buildCard(no) {
+  const rand = seeded(hashStr(D.code + ":" + no));
+  const need = D.size * D.size - (D.size === 5 ? 1 : 0);
+  const ids = shuffle(D.deck.map((_, i) => i), rand).slice(0, need);
+  if (D.size === 5) ids.splice(12, 0, null);
+  return ids;
+}
+
+function check(no) {
+  const cells = buildCard(no);
+  const on = (k) => cells[k] === null || played.has(cells[k]);
+  const rows = [...Array(D.size)].map((_, r) => [...Array(D.size)].map((_, c) => r * D.size + c));
+  const done = rows.filter((row) => row.every(on));
+  const full = cells.every((_, k) => on(k));
+  const reached = D.prizes.filter((p) => (p.lines ? done.length >= p.lines || full : full)).map((p) => p.label);
+  const inRow = new Set(done.flat());
+  const missing = cells.filter((_, k) => !on(k)).length;
+  document.getElementById("result").innerHTML =
+    '<p class="verdict">Card ' + no + ": " + (reached.length ? "has " + reached.join(", ").toLowerCase() : "no prize yet") + (full ? "" : " (" + missing + " songs to full card)") + ".</p>" +
+    '<div class="grid" style="grid-template-columns:repeat(' + D.size + ',1fr)">' + cells.map((id, k) =>
+      '<div class="cell ' + (inRow.has(k) ? "row" : on(k) ? "on" : "") + '">' + (id === null ? "Free" : esc(D.deck[id][0])) + "</div>").join("") + "</div>" +
+    '<p class="note">Dark: played. Orange: a full row.</p>';
+}
+
+document.getElementById("songs").addEventListener("change", (e) => {
+  const i = Number(e.target.dataset.i);
+  if (e.target.checked) played.add(i); else played.delete(i);
+  save();
+  e.target.closest("li").classList.toggle("done", e.target.checked);
+  const no = Number(document.getElementById("no").value);
+  if (no) check(no);
+});
+document.getElementById("songs").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]");
+  if (!b) return;
+  const s = D.deck[Number(b.dataset.copy)];
+  const text = s[0] + " - " + s[1];
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch {
+    const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select();
+    try { ok = document.execCommand("copy"); } catch {} t.remove();
+  }
+  b.textContent = ok ? "Copied" : "Can't copy"; b.classList.toggle("ok", ok);
+  setTimeout(() => { b.textContent = "Copy"; b.classList.remove("ok"); }, 1500);
+});
+document.getElementById("check").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const no = Math.round(Number(document.getElementById("no").value));
+  if (no >= 1 && no <= 9999) check(no);
+});
+document.getElementById("reset").addEventListener("click", () => {
+  if (!played.size) return;
+  played = new Set(); save(); drawSongs();
+});
+drawSongs();
+</script>
+</body>
+</html>`;
+}
+
+function savePlaylist() {
+  const blob = new Blob([playlistHtml()], { type: "text/html" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `music-bingo-${host.code}.html`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 /* ----- Join ----- */
 
 function renderJoin() {
@@ -898,8 +1227,8 @@ function renderJoin() {
     <form class="stack" data-form="join" novalidate>
       <div class="field">
         <label class="label" for="join-code">Game code</label>
-        <input class="input code-input" id="join-code" name="code" maxlength="4" autocomplete="off" autocorrect="off"
-          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QX"
+        <input class="input code-input" id="join-code" name="code" maxlength="5" autocomplete="off" autocorrect="off"
+          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QXM"
           value="${esc(ui.joinCode)}" aria-describedby="join-err" ${ui.joinError ? 'aria-invalid="true"' : ""}>
         <p class="field-error" id="join-err" role="alert">${esc(ui.joinError)}</p>
       </div>
@@ -919,11 +1248,11 @@ function renderCard() {
   const p = progress(g.size, isMarked);
   const winning = new Set(p.done.flat());
 
-  let banner = `<p class="card-hint">Tap a song when you hear it.${g.size === 5 ? " The middle one is free." : ""}</p>`;
+  let banner = `<p class="card-hint">Tap a song when you hear it.${g.size === 5 ? " The middle one is free." : ""}<br>Prizes: ${esc(prizeSteps(g))}. A line is a full row.</p>`;
   if (p.full) {
     banner = `<div class="bingo" role="status"><strong>Full card! Shout BINGO!</strong><p>Tell the host: card ${card.no}.</p></div>`;
   } else if (p.done.length) {
-    banner = `<div class="bingo" role="status"><strong>${p.done.length > 1 ? `${p.done.length} lines!` : "That's a line!"} Shout BINGO!</strong><p>Tell the host: card ${card.no}.</p></div>`;
+    banner = `<div class="bingo" role="status"><strong>${p.done.length > 1 ? `${p.done.length} lines!` : "That's a line!"} Shout BINGO if that's the prize now.</strong><p>Tell the host: card ${card.no}.</p></div>`;
   }
 
   return `
@@ -1012,6 +1341,7 @@ const go = (v, opts) => {
 const actions = {
   "go-intro": () => go("intro"),
   "go-setup": () => go("setup"),
+  "save-playlist": () => savePlaylist(),
   "go-reopen": () => {
     ui.reopenError = "";
     go("reopen", { focus: "#reopen-code" });
@@ -1060,13 +1390,27 @@ const actions = {
     store.set("st.mb.pstyle.v1", ui.printStyle);
     render({ focus: `input[name="pstyle"][value="${ui.printStyle}"]`, keepScroll: true });
   },
+  "print-layout": (el) => {
+    ui.printLayout = el.value === "pandoro" ? "pandoro" : "a5";
+    store.set("st.mb.playout.v1", ui.printLayout);
+    render({ focus: `input[name="playout"][value="${ui.printLayout}"]`, keepScroll: true });
+  },
   "print-palette": (el) => {
     ui.printPalette = el.value;
     store.set("st.mb.palette.v1", palette());
     render({ focus: `input[name="palette"][value="${palette()}"]`, keepScroll: true });
   },
+  len: (el) => {
+    ui.len = Number(el.value);
+    render({ focus: `input[name="len"][value="${ui.len}"]`, keepScroll: true });
+  },
+  prizes: (el) => {
+    ui.prizes = Number(el.value);
+    render({ focus: `input[name="prizes"][value="${ui.prizes}"]`, keepScroll: true });
+  },
   size: (el) => {
     ui.size = Number(el.value);
+    if (ui.size === 4 && PRIZE_COUNTS[ui.prizes] === 5) ui.prizes = 2;
     render({ focus: `input[name="size"][value="${ui.size}"]` });
   },
   create: async () => {
@@ -1079,7 +1423,7 @@ const actions = {
       });
       if (!ok) return;
     }
-    newHost(ui.mask, ui.sets, ui.size);
+    newHost({ mask: ui.mask, sets: ui.sets, size: ui.size, len: ui.len, prizes: ui.prizes });
     ui.shareNote = "";
     go("share");
   },
@@ -1126,7 +1470,7 @@ const actions = {
     const r = ui.checkResult;
     host.winners.push({ prize: host.prize, card: r.no, at: host.pos });
     host.prize++;
-    if (host.prize >= PRIZES.length) host.done = true;
+    if (host.prize >= prizesFor(hostGame()).length) host.done = true;
     saveHost();
     if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
     go(host.done ? "end" : "call");
@@ -1206,13 +1550,13 @@ root.addEventListener("input", (e) => {
   }
   if (e.target.id === "reopen-code") {
     const el = e.target;
-    const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LEN);
     if (clean !== el.value) el.value = clean;
     ui.reopenCode = clean;
   }
   if (e.target.id === "join-code") {
     const el = e.target;
-    const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LEN);
     if (clean !== el.value) el.value = clean;
     ui.joinCode = clean;
   }
@@ -1273,7 +1617,7 @@ root.addEventListener("submit", async (e) => {
       });
       if (!ok) return;
     }
-    newHost(g.mask, g.sets, g.size, g.seed);
+    newHost(g);
     ui.shareNote = "";
     go("share");
     return;
@@ -1315,7 +1659,7 @@ function fromHash() {
   if (card && card.code === code.toUpperCase()) {
     view = "card";
   } else {
-    ui.joinCode = code.toUpperCase().slice(0, 4);
+    ui.joinCode = code.toUpperCase().slice(0, CODE_LEN);
     ui.joinError = "";
     view = "join";
   }

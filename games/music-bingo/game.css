@@ -403,7 +403,8 @@ textarea.input {
 
 .seg-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 4px;
   border-radius: var(--r-pill);
@@ -715,6 +716,37 @@ textarea.input {
 .call-head .btn-text {
   margin-right: -12px;
   font-variant-numeric: tabular-nums;
+}
+
+.seg-opt.is-off span {
+  opacity: 0.35;
+}
+
+.prize-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+.prize-steps span {
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.prize-steps .is-done {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.prize-steps .is-now {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
 }
 
 .prize-pill {
@@ -1535,141 +1567,178 @@ button.cell:active {
 /* Looks: both share the same layout, rounded strip and rounded squares; each sets its own colours. */
 
 .pc-color {
-  --panel: #ff5a36;
-  --panel-ink: #16181b;
+  --panel: #16264a;
+  --panel-ink: #fff;
   --no-bg: #fff;
-  --no-ink: #16181b;
-  --bullet-bg: #16181b;
-  --bullet-ink: #fff;
+  --no-ink: #16264a;
+  --bullet-bg: #fff;
+  --bullet-ink: #16264a;
   --groove-a: #2c2f35;
   --groove-b: #16181b;
-  --label: #ffc21a;
-  --t0: #ffd8cc;
-  --t1: #ffeaa8;
-  --t2: #c6efd9;
-  --t3: #d2e5ff;
-  --t4: #e5dbff;
-  --tile-w: 0mm;
-  --tile-line: transparent;
-  --artist: #3a3f46;
-  --free: #ffc21a;
-  --free-ink: #16181b;
-}
-
-/* Colour palettes, picked on the print screen. Pastel is the base values above. */
-
-.pc-color.pal-sunset {
-  --label: #ffd23f;
-  --t0: #ffd4c2;
-  --t1: #ffe5a3;
-  --t2: #ffc6d5;
-  --t3: #ffdcb8;
-  --t4: #f6cfe8;
-  --artist: #4a3a36;
-  --free: #ff5a36;
-}
-
-.pc-color.pal-retro {
-  --panel: #1f5c5b;
-  --panel-ink: #fff6e5;
-  --no-bg: #fff6e5;
-  --no-ink: #1f5c5b;
-  --bullet-bg: #f2a541;
-  --bullet-ink: #1d2b2b;
-  --label: #f2a541;
-  --groove-a: #2d3a3a;
-  --groove-b: #142020;
-  --t0: #f7d58c;
-  --t1: #f2bba3;
-  --t2: #a8d5cb;
-  --t3: #d6e2b6;
-  --t4: #f6e3c6;
-  --artist: #3b4544;
-  --free: #e4572e;
-  --free-ink: #fff6e5;
-}
-
-.pc-color.pal-disco {
-  --panel: #2b1b5e;
-  --panel-ink: #fff;
-  --no-bg: #ffd23f;
-  --no-ink: #2b1b5e;
-  --bullet-bg: #ff4fa3;
-  --bullet-ink: #fff;
-  --label: #ff4fa3;
-  --groove-a: #3a3550;
-  --groove-b: #16121f;
-  --t0: #ffa8cb;
-  --t1: #ffe066;
-  --t2: #86e3c6;
-  --t3: #9dd5ff;
-  --t4: #cbb2ff;
-  --artist: #2f2640;
-  --free: #ff4fa3;
-  --free-ink: #2b1b5e;
-}
-
-/* New Year's Eve: navy and gold, with sparkles in the strip. */
-.pc-color.pal-midnight {
-  --panel: #0f1b3d;
-  --panel-ink: #fff;
-  --no-bg: #f2d06b;
-  --no-ink: #0f1b3d;
-  --bullet-bg: #f2d06b;
-  --bullet-ink: #0f1b3d;
-  --label: #f2d06b;
-  --groove-a: #26304d;
-  --groove-b: #0a1026;
-  --t0: #f6e7c1;
-  --t1: #e3e6ec;
-  --t2: #f2d891;
-  --t3: #f3d3cf;
-  --t4: #d6e2f3;
-  --artist: #3a4257;
-  --free: #0f1b3d;
-  --free-ink: #f2d06b;
-}
-
-/* Cenone: Italian New Year, red (for the lucky red underwear), gold and green. */
-.pc-color.pal-cenone {
-  --panel: #c8102e;
-  --panel-ink: #fff;
-  --no-bg: #fff1d6;
-  --no-ink: #c8102e;
-  --bullet-bg: #f6c445;
-  --bullet-ink: #5a0a14;
-  --label: #f6c445;
-  --groove-a: #3a1d22;
-  --groove-b: #1d0b0e;
-  --t0: #fff1d6;
-  --t1: #ffd3d3;
-  --t2: #cfe8c4;
-  --t3: #fbe39a;
-  --t4: #f5dcc4;
-  --artist: #4a3a36;
-  --free: #1f7a3a;
+  --label: #f2c14e;
+  --t0: #fff;
+  --t1: #fff;
+  --t2: #fff;
+  --t3: #fff;
+  --t4: #fff;
+  --tile-w: 0.4mm;
+  --tile-line: #16264a;
+  --artist: #4a4f57;
+  --free: #16264a;
   --free-ink: #fff;
 }
 
-/* The empty space between the details and the rules; sparkles there on New Year's cards. */
+/* Colour palettes, picked on the print screen: one colour each, on white squares. Navy is the base above. */
+
+.pc-color.pal-ink {
+  --panel: #16181b;
+  --no-bg: #ffc928;
+  --no-ink: #16181b;
+  --bullet-ink: #16181b;
+  --label: #ffc928;
+  --tile-line: #16181b;
+  --free: #ffc928;
+  --free-ink: #16181b;
+}
+
+.pc-color.pal-forest {
+  --panel: #1e5b45;
+  --no-ink: #1e5b45;
+  --bullet-ink: #1e5b45;
+  --tile-line: #1e5b45;
+  --free: #1e5b45;
+}
+
+.pc-color.pal-coral,
+.pc-color.pal-tint {
+  --panel: #ff5a36;
+  --panel-ink: #16181b;
+  --no-ink: #16181b;
+  --bullet-bg: #16181b;
+  --bullet-ink: #fff;
+  --label: #fff;
+  --tile-line: #ff5a36;
+  --free: #ff5a36;
+  --free-ink: #16181b;
+}
+
+.pc-color.pal-tint {
+  --t0: #ffe7de;
+  --t1: #ffe7de;
+  --t2: #ffe7de;
+  --t3: #ffe7de;
+  --t4: #ffe7de;
+  --tile-w: 0mm;
+  --tile-line: transparent;
+}
+
+.pc-color.pal-chess {
+  --panel: #2a2d33;
+  --no-ink: #2a2d33;
+  --bullet-ink: #2a2d33;
+  --label: #ff5a36;
+  --t0: #f4ead7;
+  --t1: #f4ead7;
+  --t2: #f4ead7;
+  --t3: #f4ead7;
+  --t4: #f4ead7;
+  --tile-w: 0mm;
+  --tile-line: transparent;
+  --free: #ff5a36;
+  --free-ink: #16181b;
+}
+
+.pc-color.pal-chess .pc-c.ch {
+  border: 0.3mm solid #e2d6bf;
+  background: #fff;
+}
+
+/* Holiday: a navy strip with a pandoro, gold-edged squares, icing sugar falling like snow. */
+.pc-color.pal-pandoro {
+  --panel: #14234a;
+  --no-ink: #14234a;
+  --bullet-bg: #f0b84e;
+  --bullet-ink: #14234a;
+  --tile-line: #e3b45a;
+  --free: #f0b84e;
+  --free-ink: #14234a;
+}
+
+.pal-pandoro .pc-side {
+  gap: 3.5mm;
+}
+
+.pal-pandoro .pc-brand {
+  margin: 0;
+}
+
+.pal-pandoro .pc-tag {
+  margin: 0;
+  max-width: none;
+  color: #f0b84e;
+}
+
+.hd-row {
+  display: flex;
+  gap: 2.5mm;
+}
+
+.hd-row .pc-no {
+  flex: 1;
+  padding: 2mm 3.5mm;
+}
+
+.hd-row .pc-no b {
+  font-size: 30pt;
+}
+
+.hd-code {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1mm;
+  padding: 0 1mm;
+}
+
+.hd-code small {
+  font-size: 6.5pt;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.hd-code b {
+  font-family: var(--font-display);
+  font-size: 13pt;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.hd-scene {
+  display: grid;
+  flex: 1;
+  place-items: end center;
+  min-height: 0;
+  padding-bottom: 1mm;
+  border-radius: 3mm;
+}
+
+.hd-scene .pandoro {
+  width: auto;
+  height: 100%;
+  max-height: 52mm;
+}
+
+.pal-pandoro .pc-how {
+  margin: 0;
+}
+
+/* The empty space between the details and the rules. */
 .pc-fill {
   flex: 1;
   min-height: 0;
   margin: -1mm 0;
-}
-
-.pal-midnight .pc-fill,
-.pal-cenone .pc-fill {
-  background-image:
-    radial-gradient(circle at 12% 30%, var(--label) 0 0.6mm, transparent 0.7mm),
-    radial-gradient(circle at 30% 70%, #fff 0 0.35mm, transparent 0.45mm),
-    radial-gradient(circle at 46% 22%, #fff 0 0.4mm, transparent 0.5mm),
-    radial-gradient(circle at 58% 60%, var(--label) 0 0.9mm, transparent 1mm),
-    radial-gradient(circle at 74% 28%, var(--label) 0 0.4mm, transparent 0.5mm),
-    radial-gradient(circle at 86% 74%, #fff 0 0.5mm, transparent 0.6mm),
-    radial-gradient(circle at 20% 88%, var(--label) 0 0.35mm, transparent 0.45mm),
-    radial-gradient(circle at 92% 40%, #fff 0 0.3mm, transparent 0.4mm),
-    radial-gradient(circle at 40% 92%, var(--label) 0 0.5mm, transparent 0.6mm);
 }
 
 .pc-tag {
@@ -1680,13 +1749,6 @@ button.cell:active {
   letter-spacing: 0.1em;
   max-width: 30mm;
   line-height: 1.25;
-}
-
-.pc-free small {
-  max-width: 100%;
-  font-size: 6pt;
-  font-weight: 600;
-  line-height: 1.15;
 }
 
 .pc-mono {
@@ -1758,6 +1820,192 @@ button.cell:active {
   border-color: var(--free);
   background: var(--free);
   color: var(--free-ink);
+}
+
+/* Pandoro card: one per A4. The pandoro is an SVG on the page; the songs sit on top of it. */
+
+.pd {
+  position: relative;
+  width: 210mm;
+  height: 296mm;
+  overflow: hidden;
+  background-color: #fff;
+  background-position: 0 30mm;
+  background-size: 100% 225mm;
+  background-repeat: no-repeat;
+  color: #2b1d0e;
+  font-family: var(--font-body);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.pd-art {
+  position: absolute;
+  inset: 0;
+  width: 210mm;
+  height: 297mm;
+}
+
+.pd-head {
+  position: absolute;
+  top: 12mm;
+  left: 14mm;
+  right: 14mm;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.pd-tag {
+  margin: 0 0 1mm;
+  font-size: 8pt;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #b07a1c;
+}
+
+.pd-brand {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30pt;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  color: #14234a;
+}
+
+.pd-no {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 30mm;
+  padding: 2mm 5mm 2.5mm;
+  border-radius: 3mm;
+  background: #14234a;
+  color: #fff;
+}
+
+.pd-no small {
+  font-size: 7pt;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.pd-no b {
+  font-family: var(--font-display);
+  font-size: 30pt;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.pd .pc-c {
+  position: absolute;
+  padding: 1mm 0.6mm;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.pd .pc-t {
+  font-size: 11pt;
+}
+
+.pd .pc-a {
+  font-size: 7.6pt;
+  color: #5a4320;
+}
+
+.pd .pd-r0 .pc-t {
+  font-size: 10pt;
+}
+
+.pd.g4 .pc-t {
+  font-size: 13pt;
+}
+
+.pd.g4 .pc-a {
+  font-size: 8.5pt;
+}
+
+.pd .pc-free {
+  color: #b07a1c;
+}
+
+.pd-foot {
+  position: absolute;
+  left: 14mm;
+  right: 14mm;
+  bottom: 11mm;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 8mm;
+  align-items: end;
+}
+
+.pd-foot .pc-how {
+  margin: 0;
+  font-size: 8.5pt;
+}
+
+.pd-foot .pc-how li {
+  padding-left: 5.5mm;
+}
+
+.pd-foot .pc-how li::before {
+  background: #14234a;
+  color: #fff;
+}
+
+.pd-meta {
+  display: grid;
+  gap: 1.5mm;
+  margin: 0;
+  font-size: 8pt;
+  text-align: right;
+}
+
+.pd-meta dt {
+  font-size: 6.5pt;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #b07a1c;
+}
+
+.pd-meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.pd-meta div:first-child dd {
+  font-family: var(--font-display);
+  font-size: 14pt;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+/* Black and white pandoro: outlines only, black number box and free square. */
+.pd-mono,
+.pd-mono .pd-brand,
+.pd-mono .pd-tag,
+.pd-mono .pd-meta dt {
+  color: #000;
+}
+
+.pd-mono .pc-a {
+  color: #000;
+}
+
+.pd-mono .pd-no,
+.pd-mono .pd-foot .pc-how li::before {
+  background: #000;
+}
+
+.pd-mono .pc-free {
+  color: #fff;
 }
 
 /* Sheets: only exist while printing */
