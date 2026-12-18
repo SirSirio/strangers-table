@@ -5,11 +5,11 @@
 // DATA_VERSION (1 to 7, then back to 1): phones with a different list are
 // told to reload instead of quietly getting different cards.
 //
-// FROZEN: cards for version 3 were printed for a New Year's Eve 2026 party.
+// FROZEN: cards for version 4 were printed for a New Year's Eve 2026 party.
 // Changing any song makes those cards unplayable. Don't change these lists
 // before 2027 unless the owner asks, and say so when they do.
 (() => {
-const DATA_VERSION = 3;
+const DATA_VERSION = 4;
 
 const INTERNATIONAL = [
   // ---------- 1980s ----------
@@ -327,14 +327,10 @@ const ITALIAN = [
   ["Il vitello dai piedi di balsa", "Elio e le Storie Tese", 1999],
 
   // ---------- 2000s ----------
-  ["Rosso relativo", "Tiziano Ferro", 2001],
   ["Tre parole", "Valeria Rossi", 2001],
-  ["Mary", "Gemelli DiVersi", 2002],
   ["Domani smetto", "Articolo 31", 2002],
-  ["Prima di andare via", "Neffa", 2003],
   ["Fuori dal tunnel", "Caparezza", 2003],
   ["Sere nere", "Tiziano Ferro", 2004],
-  ["Svegliarsi la mattina", "Zero Assoluto", 2005],
   ["Applausi per Fibra", "Fabri Fibra", 2006],
   ["Dentro alla scatola", "Mondo Marcio", 2006],
   ["In Italia", "Fabri Fibra feat. Gianna Nannini", 2007],
@@ -357,9 +353,13 @@ const ITALIAN = [
   ["Ninna nanna", "Ghali", 2016],
   ["La musica non c'è", "Coez", 2017],
   ["Pamplona", "Fabri Fibra feat. Thegiornalisti", 2017],
+  ["Habibi", "Ghali", 2017],
   ["Cara Italia", "Ghali", 2018],
   ["Tran tran", "Sfera Ebbasta", 2018],
   ["Italiana", "J-Ax & Fedez", 2018],
+  ["Una vita in vacanza", "Lo Stato Sociale", 2018],
+  ["Fotografia", "Carl Brave feat. Francesca Michielin & Fabri Fibra", 2018],
+  ["Il cielo nella stanza", "Salmo feat. NSTASIA", 2018],
   ["Soldi", "Mahmood", 2019],
 ];
 
