@@ -900,67 +900,90 @@ function renderPrintCard(g, no, style) {
   </section>`;
 }
 
-// One card per A4, the grid drawn as a pandoro: each row is a tier, each column a golden ridge.
-// Units are millimetres on the 210 × 297 page.
-const PD = { top: 70, bottom: 244, topL: 50, topR: 160, botL: 10, botR: 200 };
+// One card per A4, the grid drawn as a round pandoro: each row is a tier that curves around the cake,
+// each column a golden ridge. Units are millimetres on the 210 × 297 page.
+// Any point on the cake is (u, v): u from -1 (left edge) to 1 (right edge), v from 0 (top) to 1 (bottom).
+const PD = { cx: 105, top: 74, height: 166, topHalf: 54, botHalf: 94, sag: 6 };
+const pdHalf = (v) => PD.topHalf + (PD.botHalf - PD.topHalf) * Math.sin((v * Math.PI) / 2) ** 0.9;
+const pdPoint = (u, v) => [PD.cx + u * pdHalf(v), PD.top + v * PD.height + PD.sag * (1 - u * u)];
 
 function renderPandoroCard(g, no, style) {
   const cells = buildCard(g, no);
   const k = g.size;
   const mono = style === "mono";
-  const h = (PD.bottom - PD.top) / k;
-  const edge = (y, side) => {
-    const t = (y - PD.top) / (PD.bottom - PD.top);
-    return side ? PD.topR + (PD.botR - PD.topR) * t : PD.topL + (PD.botL - PD.topL) * t;
-  };
-  const X = (c, y) => edge(y, 0) + ((edge(y, 1) - edge(y, 0)) * c) / k;
-  const f = (v) => v.toFixed(2);
-  const gold = ["#f6cf73", "#efbd55"];
+  const f = (n) => n.toFixed(2);
+  const pt = (u, v) => pdPoint(u, v).map(f).join(" ");
+  const U = (c) => -1 + (2 * c) / k;
+  const steps = 10;
+  const along = (u0, u1, v) => [...Array(steps + 1)].map((_, s) => pt(u0 + ((u1 - u0) * s) / steps, v));
+  const down = (u, v0, v1) => [...Array(steps + 1)].map((_, s) => pt(u, v0 + ((v1 - v0) * s) / steps));
+  const gold = ["#f6cf73", "#ecb94f"];
+  const lineCol = mono ? "#000" : "#c98a2c";
+
   let shapes = "";
   let tiles = "";
   for (let r = 0; r < k; r++) {
-    const y0 = PD.top + r * h;
-    const y1 = y0 + h;
+    const v0 = r / k;
+    const v1 = (r + 1) / k;
     for (let c = 0; c < k; c++) {
       const i = r * k + c;
       const free = cells[i] === null;
-      const fill = mono ? (free ? "#000" : "#fff") : free ? "#fff" : gold[(c + r) % 2];
-      shapes += `<path d="M${f(X(c, y0))} ${f(y0)} L${f(X(c + 1, y0))} ${f(y0)} L${f(X(c + 1, y1))} ${f(y1)} L${f(X(c, y1))} ${f(y1)} Z" fill="${fill}"/>`;
-      // Text box: the tile's width at mid-height, a little inset.
-      const ym = (y0 + y1) / 2;
-      const w = X(c + 1, ym) - X(c, ym) - 3;
-      const left = X(c, ym) + 1.5;
-      const top = y0 + (r === 0 ? 4.5 : 1.6);
-      const ht = y1 - top - 1.6;
-      const pos = `left:${f(left)}mm;top:${f(top)}mm;width:${f(w)}mm;height:${f(ht)}mm`;
+      const fill = mono ? (free ? "#000" : "#fff") : free ? "#fff" : gold[c % 2];
+      const ring = [...along(U(c), U(c + 1), v0), ...down(U(c + 1), v0, v1), ...along(U(c + 1), U(c), v1), ...down(U(c), v1, v0)];
+      shapes += `<path d="M${ring.join(" L")} Z" fill="${fill}"/>`;
+      // Text box: centred on the tile, as wide as the tile at its middle, a little inset.
+      const vm = (v0 + v1) / 2;
+      const [xl] = pdPoint(U(c), vm);
+      const [xr] = pdPoint(U(c + 1), vm);
+      const [xm, ym] = pdPoint((U(c) + U(c + 1)) / 2, vm);
+      const w = xr - xl - 3;
+      const ht = (PD.height / k) * (r === 0 ? 0.74 : 0.9);
+      const top = ym - ht / 2 + (r === 0 ? 3 : 0);
+      const pos = `left:${f(xm - w / 2)}mm;top:${f(top)}mm;width:${f(w)}mm;height:${f(ht)}mm`;
       tiles += free
         ? `<div class="pc-c pc-free pd-c" style="${pos}"><span class="pc-star">${STAR}</span><b>Free</b></div>`
         : tile(SONGS[cells[i]], `pd-c pd-r${r}`, pos);
     }
   }
-  // Ridge and tier lines, then the pointed foot of each ridge.
-  const lineCol = mono ? "#000" : "#c98a2c";
+
+  // Lines: ridges top to bottom, tiers around the cake.
   let lines = "";
-  for (let c = 0; c <= k; c++) lines += `<line x1="${f(X(c, PD.top))}" y1="${PD.top}" x2="${f(X(c, PD.bottom))}" y2="${PD.bottom}"/>`;
-  for (let r = 0; r <= k; r++) {
-    const y = PD.top + r * h;
-    lines += `<line x1="${f(edge(y, 0))}" y1="${f(y)}" x2="${f(edge(y, 1))}" y2="${f(y)}"/>`;
-  }
+  for (let c = 1; c < k; c++) lines += `<path d="M${down(U(c), 0, 1).join(" L")}" fill="none"/>`;
+  for (let r = 1; r < k; r++) lines += `<path d="M${along(-1, 1, r / k).join(" L")}" fill="none"/>`;
+  const outline = [...along(-1, 1, 0), ...down(1, 0, 1), ...along(1, -1, 1), ...down(-1, 1, 0)];
+
+  // Round feet under each ridge.
   let feet = "";
   for (let c = 0; c < k; c++) {
-    const a = X(c, PD.bottom), b = X(c + 1, PD.bottom);
-    feet += `<path d="M${f(a)} ${PD.bottom} L${f((a + b) / 2)} ${PD.bottom + 4} L${f(b)} ${PD.bottom} Z" fill="${mono ? "#fff" : gold[c % 2]}" stroke="${lineCol}" stroke-width="0.35"/>`;
+    const [x0, y0] = pdPoint(U(c), 1);
+    const [x1, y1] = pdPoint(U(c + 1), 1);
+    feet += `<path d="M${f(x0)} ${f(y0)} C${f(x0 + 2)} ${f(y0 + 9)} ${f(x1 - 2)} ${f(y1 + 9)} ${f(x1)} ${f(y1)} Z" fill="${mono ? "#fff" : gold[c % 2]}" stroke="${lineCol}" stroke-width="0.35"/>`;
   }
-  const sugar = `<path d="M${PD.topL - 3} ${PD.top + 2} C${PD.topL + 4} ${PD.top - 13} ${PD.topR - 4} ${PD.top - 13} ${PD.topR + 3} ${PD.top + 2}
-    C${PD.topR - 4} ${PD.top + 7} ${PD.topR - 9} ${PD.top + 1} ${PD.topR - 14} ${PD.top + 5} C${PD.topR - 20} ${PD.top + 9} ${PD.topR - 26} ${PD.top + 1} ${PD.topR - 32} ${PD.top + 4}
-    C${PD.topR - 40} ${PD.top + 8} ${PD.topR - 48} ${PD.top} ${105} ${PD.top + 4} C${PD.topL + 46} ${PD.top + 8} ${PD.topL + 38} ${PD.top + 1} ${PD.topL + 30} ${PD.top + 4}
-    C${PD.topL + 22} ${PD.top + 8} ${PD.topL + 14} ${PD.top} ${PD.topL + 8} ${PD.top + 5} C${PD.topL + 3} ${PD.top + 8} ${PD.topL - 1} ${PD.top + 4} ${PD.topL - 3} ${PD.top + 2} Z"
-    fill="#fff" stroke="${mono ? "#000" : "#e3d6bd"}" stroke-width="0.4"/>`;
+
+  // Icing sugar: a round dome on top with soft drips over the first tier.
+  const [lx, ly] = pdPoint(-1.06, 0);
+  const [rx, ry] = pdPoint(1.06, 0);
+  const drips = [...Array(41)].map((_, s) => {
+    const u = 1.06 - (2.12 * s) / 40;
+    const [x, y] = pdPoint(u, 0);
+    return `${f(x)} ${f(y + 1.5 + 5 * Math.abs(Math.sin(u * Math.PI * 2.5)))}`;
+  });
+  const sugar = `<path d="M${f(lx)} ${f(ly)} C${f(lx + 4)} ${f(ly - 24)} ${f(rx - 4)} ${f(ry - 24)} ${f(rx)} ${f(ry)} L${drips.join(" L")} Z"
+    fill="#fff" stroke="${mono ? "#000" : "#e3d6bd"}" stroke-width="0.45" stroke-linejoin="round"/>`;
+
+  // Soft shading at the sides, so the cake looks round.
+  const shade = mono
+    ? ""
+    : `<defs><linearGradient id="pd-shade" x1="0" x2="1"><stop offset="0" stop-color="#8a5a10" stop-opacity=".28"/><stop offset=".22" stop-color="#8a5a10" stop-opacity="0"/>
+        <stop offset=".72" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#8a5a10" stop-opacity=".3"/></linearGradient></defs>
+      <path d="M${outline.join(" L")} Z" fill="url(#pd-shade)"/>`;
+  const [, baseY] = pdPoint(0, 1);
+
   return `<section class="pd pd-${style} g${k}" style="background-image:${snow(mono ? "#b9b9b9" : "#cdd6e6", 110, 23, 0.6)}">
     <svg class="pd-art" viewBox="0 0 210 297" aria-hidden="true">
-      <ellipse cx="105" cy="${PD.bottom + 6}" rx="100" ry="5.5" fill="#fff" stroke="${mono ? "#000" : "#d9dde6"}" stroke-width="0.4"/>
-      ${feet}${shapes}
-      <g stroke="${lineCol}" stroke-width="${mono ? 0.35 : 0.3}">${lines}</g>
+      <ellipse cx="105" cy="${f(baseY + 3)}" rx="101" ry="9" fill="#fff" stroke="${mono ? "#000" : "#d9dde6"}" stroke-width="0.45"/>
+      ${feet}${shapes}${shade}
+      <g stroke="${lineCol}" stroke-width="${mono ? 0.35 : 0.3}" fill="none">${lines}<path d="M${outline.join(" L")} Z"/></g>
       ${sugar}
     </svg>
     <header class="pd-head">
