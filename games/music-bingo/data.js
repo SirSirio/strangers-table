@@ -4,6 +4,10 @@
 // have exactly the same lists. Whenever you add, remove or swap a song, bump
 // DATA_VERSION (1 to 7, then back to 1): phones with a different list are
 // told to reload instead of quietly getting different cards.
+//
+// FROZEN: cards for version 3 were printed for a New Year's Eve 2026 party.
+// Changing any song makes those cards unplayable. Don't change these lists
+// before 2027 unless the owner asks, and say so when they do.
 (() => {
 const DATA_VERSION = 3;
 

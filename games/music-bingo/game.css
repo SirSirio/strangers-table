@@ -478,7 +478,7 @@ textarea.input {
   cursor: pointer;
 }
 
-.chip-toggle span {
+.chip-toggle > span {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -1556,6 +1556,59 @@ button.cell:active {
   --free-ink: #16181b;
 }
 
+/* Colour palettes, picked on the print screen. Pastel is the base values above. */
+
+.pc-color.pal-sunset {
+  --label: #ffd23f;
+  --t0: #ffd4c2;
+  --t1: #ffe5a3;
+  --t2: #ffc6d5;
+  --t3: #ffdcb8;
+  --t4: #f6cfe8;
+  --artist: #4a3a36;
+  --free: #ff5a36;
+}
+
+.pc-color.pal-retro {
+  --panel: #1f5c5b;
+  --panel-ink: #fff6e5;
+  --no-bg: #fff6e5;
+  --no-ink: #1f5c5b;
+  --bullet-bg: #f2a541;
+  --bullet-ink: #1d2b2b;
+  --label: #f2a541;
+  --groove-a: #2d3a3a;
+  --groove-b: #142020;
+  --t0: #f7d58c;
+  --t1: #f2bba3;
+  --t2: #a8d5cb;
+  --t3: #d6e2b6;
+  --t4: #f6e3c6;
+  --artist: #3b4544;
+  --free: #e4572e;
+  --free-ink: #fff6e5;
+}
+
+.pc-color.pal-disco {
+  --panel: #2b1b5e;
+  --panel-ink: #fff;
+  --no-bg: #ffd23f;
+  --no-ink: #2b1b5e;
+  --bullet-bg: #ff4fa3;
+  --bullet-ink: #fff;
+  --label: #ff4fa3;
+  --groove-a: #3a3550;
+  --groove-b: #16121f;
+  --t0: #ffa8cb;
+  --t1: #ffe066;
+  --t2: #86e3c6;
+  --t3: #9dd5ff;
+  --t4: #cbb2ff;
+  --artist: #2f2640;
+  --free: #ff4fa3;
+  --free-ink: #2b1b5e;
+}
+
 .pc-mono {
   --panel: #000;
   --panel-ink: #fff;
@@ -1690,6 +1743,24 @@ button.cell:active {
     break-after: auto;
     page-break-after: auto;
   }
+}
+
+/* Palette chips on the print screen */
+
+.pal-swatch {
+  display: inline-flex;
+  margin-right: 8px;
+}
+
+.pal-swatch i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+.pal-swatch i + i {
+  margin-left: -4px;
 }
 
 /* ---------- Copy buttons ---------- */

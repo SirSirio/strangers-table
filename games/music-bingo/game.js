@@ -189,17 +189,20 @@ let card = store.get(KEY_CARD, null);
 if (host && decodeCode(host.code).error) host = null;
 if (card && decodeCode(card.code).error) card = null;
 
-let view = "intro"; // intro | setup | share | call | check | end | print | join | card
+let view = "intro"; // intro | setup | reopen | share | call | check | end | print | join | card
 const ui = {
   mask: 15,
   sets: 1,
   size: 5,
   joinCode: "",
   joinError: "",
+  reopenCode: "",
+  reopenError: "",
   checkNo: "",
   checkResult: null,
   printCount: 10,
   printStyle: store.get("st.mb.pstyle.v1", "color") === "mono" ? "mono" : "color",
+  printPalette: store.get("st.mb.palette.v1", "retro"),
   shareNote: "",
   cardWins: 0,
 };
@@ -210,8 +213,8 @@ const hostGame = () => ({ ...decodeCode(host.code) });
 const called = () => host.order.slice(0, host.pos);
 const current = () => (host.pos ? SONGS[host.order[host.pos - 1]] : null);
 
-function newHost(mask, sets, size) {
-  const seed = Math.floor(Math.random() * 1024);
+// A new game, or (with a seed) the game behind an existing code, e.g. one with printed cards.
+function newHost(mask, sets, size, seed = Math.floor(Math.random() * 1024)) {
   const code = encodeCode({ mask, size, ver: DATA_VERSION, sets, seed });
   const g = decodeCode(code);
   host = {
@@ -329,6 +332,8 @@ function renderBar() {
       return back("go-intro") + title("Host a game");
     case "join":
       return back("go-intro") + title("Join a game");
+    case "reopen":
+      return back("go-intro") + title("Host printed cards");
     case "share":
       return back(host.pos ? "go-call" : "go-intro") + title(`Game ${esc(host.code)}`);
     case "print":
@@ -351,6 +356,8 @@ function renderScreen() {
       return renderIntro();
     case "setup":
       return renderSetup();
+    case "reopen":
+      return renderReopen();
     case "share":
       return renderShare();
     case "call":
@@ -403,7 +410,28 @@ function renderIntro() {
       }
       <button class="btn ${hosting || card ? "btn-ghost" : "btn-primary"} btn-block" data-action="go-join">${icon("ticket")} Join with a code</button>
       <button class="btn btn-ghost btn-block" data-action="go-setup">${icon("vinyl-record")} ${hosting ? "Host a new game" : "Host a game"}</button>
+      <button class="btn btn-text btn-block" data-action="go-reopen">${icon("printer")} Host a game you printed</button>
     </div>`;
+}
+
+/* ----- Reopen a game from its code (printed cards made earlier, or another phone) ----- */
+
+function renderReopen() {
+  return `
+    <h1>Host a game you printed</h1>
+    <p class="hint">Type the game code printed on the cards. You'll host that same game, on this phone or any other, and every printed card still counts.</p>
+    <form class="stack" data-form="reopen" novalidate>
+      <div class="field">
+        <label class="label" for="reopen-code">Game code</label>
+        <input class="input code-input" id="reopen-code" name="code" maxlength="4" autocomplete="off" autocorrect="off"
+          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QX"
+          value="${esc(ui.reopenCode)}" aria-describedby="reopen-err" ${ui.reopenError ? 'aria-invalid="true"' : ""}>
+        <p class="field-error" id="reopen-err" role="alert">${esc(ui.reopenError)}</p>
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary btn-block" type="submit">Host this game ${icon("arrow-right")}</button>
+      </div>
+    </form>`;
 }
 
 /* ----- Host setup ----- */
@@ -665,6 +693,12 @@ const PRINT_STYLES = [
   { id: "color", label: "Colour", hint: "Bright and cheerful, for a colour printer." },
   { id: "mono", label: "Black & white", hint: "Crisp black on white. Prints sharp on any printer." },
 ];
+const PALETTES = [
+  { id: "retro", label: "Retro", dots: ["#1f5c5b", "#f7d58c", "#f2bba3", "#a8d5cb"] },
+  { id: "sunset", label: "Sunset", dots: ["#ff5a36", "#ffe5a3", "#ffc6d5", "#ffdcb8"] },
+  { id: "disco", label: "Disco", dots: ["#2b1b5e", "#ffa8cb", "#ffe066", "#86e3c6"] },
+  { id: "pastel", label: "Pastel", dots: ["#ff5a36", "#c6efd9", "#d2e5ff", "#e5dbff"] },
+];
 const STAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.4 1.3 6.4L12 17l-5.6 3.2 1.3-6.4-4.8-4.4 6.4-.7z" fill="currentColor"/></svg>`;
 const SCISSORS = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 18M8.6 16.4 20 6"/></svg>`;
 
@@ -687,11 +721,25 @@ function renderPrint() {
         </div>
         <p class="helper">${style.hint}</p>
       </fieldset>
+      ${
+        style.id === "color"
+          ? `<fieldset class="speakers">
+        <legend class="label">Colours</legend>
+        <div class="chip-row">
+          ${PALETTES.map(
+            (pl) => `<label class="chip-toggle"><input type="radio" name="palette" value="${pl.id}" data-action="print-palette" ${pl.id === palette() ? "checked" : ""}>
+              <span><span class="pal-swatch" aria-hidden="true">${pl.dots.map((c) => `<i style="background:${c}"></i>`).join("")}</span>${pl.label}</span></label>`
+          ).join("")}
+        </div>
+      </fieldset>`
+          : ""
+      }
       <div class="pc-preview" aria-hidden="true"><div class="pc-scale">${renderPrintCard(g, 1, style.id)}</div></div>
       <div class="field">
         <label class="label" for="print-n">How many cards?</label>
         <input class="input input-lg" id="print-n" name="n" type="number" inputmode="numeric" min="1" max="${PRINT_MAX}" value="${n}">
         <p class="helper">Two cards on each A4 sheet: cut or fold along the dotted line. Print at 100% size, or pick "Save as PDF" to print later.</p>
+        <p class="helper">Every card shows game code <b>${esc(g.code)}</b>. On the night, open "Host a game you printed" and type it, on any phone.</p>
       </div>
       <div class="actions">
         <button class="btn btn-primary btn-block" type="submit">${icon("printer")} Print ${n === 1 ? "1 card" : `${n} cards`}</button>
@@ -699,10 +747,12 @@ function renderPrint() {
     </form>`;
 }
 
+const palette = () => (PALETTES.some((p) => p.id === ui.printPalette) ? ui.printPalette : PALETTES[0].id);
+
 function renderPrintCard(g, no, style) {
   const cells = buildCard(g, no);
   const k = g.size;
-  return `<section class="pc pc-${style} g${k}">
+  return `<section class="pc pc-${style} ${style === "color" ? `pal-${palette()}` : ""} g${k}">
     <aside class="pc-side">
       <p class="pc-brand"><span>Music</span><span>Bingo</span></p>
       <div class="pc-no"><small>Card</small><b>${no}</b></div>
@@ -924,6 +974,10 @@ const go = (v, opts) => {
 const actions = {
   "go-intro": () => go("intro"),
   "go-setup": () => go("setup"),
+  "go-reopen": () => {
+    ui.reopenError = "";
+    go("reopen", { focus: "#reopen-code" });
+  },
   "go-join": () => {
     ui.joinError = "";
     go("join", { focus: "#join-code" });
@@ -968,6 +1022,11 @@ const actions = {
     store.set("st.mb.pstyle.v1", ui.printStyle);
     render({ focus: `input[name="pstyle"][value="${ui.printStyle}"]`, keepScroll: true });
   },
+  "print-palette": (el) => {
+    ui.printPalette = el.value;
+    store.set("st.mb.palette.v1", palette());
+    render({ focus: `input[name="palette"][value="${palette()}"]`, keepScroll: true });
+  },
   size: (el) => {
     ui.size = Number(el.value);
     render({ focus: `input[name="size"][value="${ui.size}"]` });
@@ -977,7 +1036,7 @@ const actions = {
     if (host && !host.done && host.pos > 0) {
       const ok = await confirmBox({
         title: "Start a new game?",
-        body: `Game ${host.code} is still going. Its cards stop working once you start a new one.`,
+        body: `Game ${host.code} is still going. To come back to it later, use "Host a game you printed" with code ${host.code}.`,
         ok: "Start new game",
       });
       if (!ok) return;
@@ -1107,6 +1166,12 @@ root.addEventListener("input", (e) => {
     const btn = e.target.form?.querySelector('button[type="submit"]');
     if (btn && n >= 1 && n <= PRINT_MAX) btn.innerHTML = `${icon("printer")} Print ${n === 1 ? "1 card" : `${n} cards`}`;
   }
+  if (e.target.id === "reopen-code") {
+    const el = e.target;
+    const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    if (clean !== el.value) el.value = clean;
+    ui.reopenCode = clean;
+  }
   if (e.target.id === "join-code") {
     const el = e.target;
     const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
@@ -1146,6 +1211,33 @@ root.addEventListener("submit", async (e) => {
     ui.joinError = "";
     joinGame(g);
     go("card");
+    return;
+  }
+
+  if (type === "reopen") {
+    const g = decodeCode(form.code.value);
+    ui.reopenCode = form.code.value;
+    if (g.error) {
+      ui.reopenError = g.error;
+      render({ focus: "#reopen-code" });
+      return;
+    }
+    ui.reopenError = "";
+    if (host && host.code === g.code && !host.done) {
+      go(host.pos ? "call" : "share");
+      return;
+    }
+    if (host && !host.done && host.pos > 0) {
+      const ok = await confirmBox({
+        title: `Switch to game ${g.code}?`,
+        body: `Game ${host.code} is still going. You can come back to it later with its code.`,
+        ok: "Switch game",
+      });
+      if (!ok) return;
+    }
+    newHost(g.mask, g.sets, g.size, g.seed);
+    ui.shareNote = "";
+    go("share");
     return;
   }
 
