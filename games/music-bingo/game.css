@@ -1402,7 +1402,7 @@ button.cell:active {
 .pc-how {
   display: grid;
   gap: 1.4mm;
-  margin: auto 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   counter-reset: how;
@@ -1607,6 +1607,86 @@ button.cell:active {
   --artist: #2f2640;
   --free: #ff4fa3;
   --free-ink: #2b1b5e;
+}
+
+/* New Year's Eve: navy and gold, with sparkles in the strip. */
+.pc-color.pal-midnight {
+  --panel: #0f1b3d;
+  --panel-ink: #fff;
+  --no-bg: #f2d06b;
+  --no-ink: #0f1b3d;
+  --bullet-bg: #f2d06b;
+  --bullet-ink: #0f1b3d;
+  --label: #f2d06b;
+  --groove-a: #26304d;
+  --groove-b: #0a1026;
+  --t0: #f6e7c1;
+  --t1: #e3e6ec;
+  --t2: #f2d891;
+  --t3: #f3d3cf;
+  --t4: #d6e2f3;
+  --artist: #3a4257;
+  --free: #0f1b3d;
+  --free-ink: #f2d06b;
+}
+
+/* Cenone: Italian New Year, red (for the lucky red underwear), gold and green. */
+.pc-color.pal-cenone {
+  --panel: #c8102e;
+  --panel-ink: #fff;
+  --no-bg: #fff1d6;
+  --no-ink: #c8102e;
+  --bullet-bg: #f6c445;
+  --bullet-ink: #5a0a14;
+  --label: #f6c445;
+  --groove-a: #3a1d22;
+  --groove-b: #1d0b0e;
+  --t0: #fff1d6;
+  --t1: #ffd3d3;
+  --t2: #cfe8c4;
+  --t3: #fbe39a;
+  --t4: #f5dcc4;
+  --artist: #4a3a36;
+  --free: #1f7a3a;
+  --free-ink: #fff;
+}
+
+/* The empty space between the details and the rules; sparkles there on New Year's cards. */
+.pc-fill {
+  flex: 1;
+  min-height: 0;
+  margin: -1mm 0;
+}
+
+.pal-midnight .pc-fill,
+.pal-cenone .pc-fill {
+  background-image:
+    radial-gradient(circle at 12% 30%, var(--label) 0 0.6mm, transparent 0.7mm),
+    radial-gradient(circle at 30% 70%, #fff 0 0.35mm, transparent 0.45mm),
+    radial-gradient(circle at 46% 22%, #fff 0 0.4mm, transparent 0.5mm),
+    radial-gradient(circle at 58% 60%, var(--label) 0 0.9mm, transparent 1mm),
+    radial-gradient(circle at 74% 28%, var(--label) 0 0.4mm, transparent 0.5mm),
+    radial-gradient(circle at 86% 74%, #fff 0 0.5mm, transparent 0.6mm),
+    radial-gradient(circle at 20% 88%, var(--label) 0 0.35mm, transparent 0.45mm),
+    radial-gradient(circle at 92% 40%, #fff 0 0.3mm, transparent 0.4mm),
+    radial-gradient(circle at 40% 92%, var(--label) 0 0.5mm, transparent 0.6mm);
+}
+
+.pc-tag {
+  margin: 0 0 -2mm;
+  font-size: 6.5pt;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  max-width: 30mm;
+  line-height: 1.25;
+}
+
+.pc-free small {
+  max-width: 100%;
+  font-size: 6pt;
+  font-weight: 600;
+  line-height: 1.15;
 }
 
 .pc-mono {

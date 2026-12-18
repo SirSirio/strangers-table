@@ -698,7 +698,43 @@ const PALETTES = [
   { id: "sunset", label: "Sunset", dots: ["#ff5a36", "#ffe5a3", "#ffc6d5", "#ffdcb8"] },
   { id: "disco", label: "Disco", dots: ["#2b1b5e", "#ffa8cb", "#ffe066", "#86e3c6"] },
   { id: "pastel", label: "Pastel", dots: ["#ff5a36", "#c6efd9", "#d2e5ff", "#e5dbff"] },
+  { id: "midnight", label: "New Year", dots: ["#0f1b3d", "#f2d891", "#e3e6ec", "#f6e7c1"] },
+  { id: "cenone", label: "Cenone", dots: ["#c8102e", "#f6c445", "#cfe8c4", "#fff1d6"] },
 ];
+
+// The words on a printed card. The "cenone" palette swaps them for Italian New Year's jokes.
+const CARD_TEXT = {
+  en: (k, pal) => ({
+    tag: pal === "midnight" ? "New Year's Eve 2026" : "",
+    card: "Card",
+    game: "Game",
+    songs: "Songs",
+    sets: (g) => setLabel(g.sets),
+    decades: (g) => decadeLabel(g.mask),
+    how: [
+      "Hear a song on your card? Cross it out.",
+      `${k === 4 ? "Four" : "Five"} in a row, any direction: shout <b>Bingo!</b>`,
+      "Then keep going for the full card.",
+    ],
+    free: "Free",
+    freeNote: "",
+  }),
+  it: (k) => ({
+    tag: "Capodanno 2027 · edizione cenone",
+    card: "Cartella",
+    game: "Codice",
+    songs: "Canzoni",
+    sets: (g) => SETS.filter((t) => g.sets & t.bit).map((t) => (t.id ? "Italiane" : "Internazionali")).join(" + "),
+    decades: (g) => decadeLabel(g.mask).replace(" and ", " e "),
+    how: [
+      "Senti la canzone? Segnala. Sì, anche al quarto spumante.",
+      `${k === 4 ? "Quattro" : "Cinque"} in fila: urla <b>BINGO!</b> Non tombola, zio.`,
+      "Poi avanti fino alla cartella piena. A mezzanotte si bacia, non si bara.",
+    ],
+    free: "Gratis",
+    freeNote: "come i botti del vicino",
+  }),
+};
 const STAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.4 1.3 6.4L12 17l-5.6 3.2 1.3-6.4-4.8-4.4 6.4-.7z" fill="currentColor"/></svg>`;
 const SCISSORS = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 18M8.6 16.4 20 6"/></svg>`;
 
@@ -752,25 +788,27 @@ const palette = () => (PALETTES.some((p) => p.id === ui.printPalette) ? ui.print
 function renderPrintCard(g, no, style) {
   const cells = buildCard(g, no);
   const k = g.size;
-  return `<section class="pc pc-${style} ${style === "color" ? `pal-${palette()}` : ""} g${k}">
+  const pal = style === "color" ? palette() : "";
+  const tx = CARD_TEXT[pal === "cenone" ? "it" : "en"](k, pal);
+  return `<section class="pc pc-${style} ${pal ? `pal-${pal}` : ""} g${k}">
     <aside class="pc-side">
+      ${tx.tag ? `<p class="pc-tag">${esc(tx.tag)}</p>` : ""}
       <p class="pc-brand"><span>Music</span><span>Bingo</span></p>
-      <div class="pc-no"><small>Card</small><b>${no}</b></div>
+      <div class="pc-no"><small>${tx.card}</small><b>${no}</b></div>
       <dl class="pc-meta">
-        <div><dt>Game</dt><dd>${esc(g.code)}</dd></div>
-        <div><dt>Songs</dt><dd>${esc(setLabel(g.sets))}<br>${esc(decadeLabel(g.mask))}</dd></div>
+        <div><dt>${tx.game}</dt><dd>${esc(g.code)}</dd></div>
+        <div><dt>${tx.songs}</dt><dd>${esc(tx.sets(g))}<br>${esc(tx.decades(g))}</dd></div>
       </dl>
+      <span class="pc-fill" aria-hidden="true"></span>
       <ol class="pc-how">
-        <li>Hear a song on your card? Cross it out.</li>
-        <li>${k === 4 ? "Four" : "Five"} in a row, any direction: shout <b>Bingo!</b></li>
-        <li>Then keep going for the full card.</li>
+        ${tx.how.map((h) => `<li>${h}</li>`).join("")}
       </ol>
       <span class="pc-disc" aria-hidden="true"><i></i></span>
     </aside>
     <div class="pc-grid">
       ${cells
         .map((id, i) => {
-          if (id === null) return `<div class="pc-c pc-free"><span class="pc-star">${STAR}</span><b>Free</b></div>`;
+          if (id === null) return `<div class="pc-c pc-free"><span class="pc-star">${STAR}</span><b>${tx.free}</b>${tx.freeNote ? `<small>${tx.freeNote}</small>` : ""}</div>`;
           const s = SONGS[id];
           const tone = ((i % k) + Math.floor(i / k)) % k;
           return `<div class="pc-c t${tone}"><span class="pc-t">${words(tileTitle(s.title))}</span><span class="pc-a">${esc(s.artist)}</span></div>`;
