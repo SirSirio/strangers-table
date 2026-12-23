@@ -5,10 +5,13 @@ const FESTIVE = window.MB_FESTIVE;
 
 const KEY_HOST = "st.mb.host.v1";
 const KEY_CARD = "st.mb.card.v1";
+const KEY_MADE = "st.mb.made.v1"; // codes of the last games made here, so a second game is never the same one
 
 const ALPHA = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0, 1, I or O: easy to read out loud
 // How many songs one game uses, and how many prizes it has. Both are part of the game code.
-const LENGTHS = [30, 45, 60];
+// Only add at the end: a code stores the place in this list. 60 songs is retired (too long), but old codes still open.
+const LENGTHS = [30, 45, 60, 20];
+const LENGTHS_OFFERED = [3, 0, 1];
 const PRIZE_COUNTS = [2, 3, 4, 5];
 const PRINT_MAX = 60;
 
@@ -114,7 +117,7 @@ function decodeCode(input) {
   const sets = (low >> 8) & 3;
   const len = (low >> 10) & 3;
   const prizes = (low >> 12) & 3;
-  if (!mask || !ver || !sets || len >= LENGTHS.length) return { error: "That's not a game code. Check it with the host." };
+  if (!mask || !ver || !sets || LENGTHS[len] < songsNeeded(size)) return { error: "That's not a game code. Check it with the host." };
   if (ver !== DATA_VERSION) {
     // Different song lists would mean different cards, so never guess.
     return { error: "That code doesn't match this version of the game. Check it with the host. If it's right, both of you reload this page with internet, and the host starts a new game." };
@@ -131,7 +134,7 @@ const poolFor = (g) => SONGS.filter((s) => g.mask & (1 << s.decade) && inSets(s,
 const songsNeeded = (size) => (size === 5 ? 24 : 16);
 const cellCount = (size) => size * size;
 
-// The songs one game plays: a fixed pick of 30, 45 or 60 from the chosen mix, in a fixed order.
+// The songs one game plays: a fixed pick (see LENGTHS) from the chosen mix, in a fixed order.
 // Every phone gets the same pick and order from the code, so a reopened game plays the same songs.
 function deckFor(g) {
   const rand = seeded(hashStr(`${g.code}:deck`));
@@ -139,10 +142,10 @@ function deckFor(g) {
 }
 
 // Card cells: song ids, with null for the free space in the middle of a 5x5 card.
-function buildCard(g, cardNo) {
+function buildCard(g, cardNo, deck = deckFor(g)) {
   const rand = seeded(hashStr(`${g.code}:${cardNo}`));
   const need = cellCount(g.size) - (g.size === 5 ? 1 : 0);
-  const songs = shuffle(deckFor(g), rand).slice(0, need).map((s) => s.id);
+  const songs = shuffle(deck, rand).slice(0, need).map((s) => s.id);
   if (g.size === 5) songs.splice(12, 0, null);
   return songs;
 }
@@ -163,6 +166,60 @@ function prizesFor(g) {
   }));
   list.push({ lines: 0, label: "Full card", short: "a full card" });
   return list;
+}
+
+// How long a game takes at a minute per song, in minutes: about 15 seconds to change songs, a few
+// minutes to check winners, and the full card comes after about 94% of the songs. From simulated games.
+const round5 = (n) => Math.round(n / 5) * 5;
+const gameMinutes = (songs) => round5(songs * 0.94 * 1.25 + 3);
+const firstLineMinutes = (songs) => round5(songs * 0.42 * 1.25);
+
+/* ---------- Games without ties ----------
+   The code fixes the song order and every card, so the winners are known before the game starts.
+   A new game tries many seeds and keeps one where no two of its printed cards (1 to n) get a prize on the same song. */
+
+// For each prize: after how many songs each of the cards 1 to n gets it.
+function prizeTimes(g, n) {
+  const deck = deckFor(g);
+  const at = new Map(deck.map((s, i) => [s.id, i + 1]));
+  const lines = linesFor(g.size);
+  const cards = [...Array(n)].map((_, i) => {
+    const cells = buildCard(g, i + 1, deck);
+    return lines.map((line) => Math.max(...line.map((k) => at.get(cells[k]) || 0))).sort((a, b) => a - b);
+  });
+  return prizesFor(g).map((p) => cards.map((ends) => ends[(p.lines || g.size) - 1]));
+}
+
+// How many prizes would be shared if cards 1 to n play.
+const tieCount = (times, n) =>
+  times.filter((t) => {
+    const played = t.slice(0, n);
+    const first = Math.min(...played);
+    return played.filter((x) => x === first).length > 1;
+  }).length;
+
+const tieFree = (g, n) => tieCount(prizeTimes(g, n), n) === 0;
+
+const SEEDS = 2048;
+const SEEDS_TRIED = 400;
+
+// No ties comes first. Then: still none if up to 3 of the last cards stay unused, and prizes for different cards.
+function pickSeed(settings, n) {
+  let best = null;
+  const made = new Set(store.get(KEY_MADE, []));
+  const codeOf = (seed) => encodeCode({ ...settings, ver: DATA_VERSION, seed });
+  const seeds = shuffle([...Array(SEEDS).keys()]);
+  for (let i = 0; i < SEEDS; i++) {
+    if (i >= SEEDS_TRIED && best?.ties === 0) break;
+    if (made.has(codeOf(seeds[i]))) continue;
+    const times = prizeTimes(decodeCode(codeOf(seeds[i])), n);
+    const ties = tieCount(times, n);
+    let extra = times.length - new Set(times.map((t) => t.indexOf(Math.min(...t)))).size;
+    for (let less = 1; less <= 3 && n - less >= 2; less++) extra += 2 * tieCount(times, n - less);
+    if (!best || ties < best.ties || (ties === best.ties && extra < best.extra)) best = { seed: seeds[i], ties, extra };
+  }
+  store.set(KEY_MADE, [codeOf(best.seed), ...made].slice(0, 30));
+  return best.seed;
 }
 
 const prizeSteps = (g) => prizesFor(g).map((p) => p.label.toLowerCase()).join(" → ");
@@ -224,8 +281,11 @@ const ui = {
   mask: 15,
   sets: 1,
   size: 5,
-  len: 1,
+  wantSize: 5, // comes back when leaving the 20-song game, which only fits the small card
+  len: 0,
   prizes: 2,
+  cards: 10,
+  cardsError: "",
   joinCode: "",
   joinError: "",
   reopenCode: "",
@@ -247,11 +307,12 @@ const called = () => host.order.slice(0, host.pos);
 const current = () => (host.pos ? SONGS[host.order[host.pos - 1]] : null);
 
 // A new game, or (with a seed) the game behind an existing code, e.g. one with printed cards.
-function newHost({ mask, sets, size, len, prizes, seed = Math.floor(Math.random() * 2048) }) {
+function newHost({ mask, sets, size, len, prizes, seed, cards = 0 }) {
   const code = encodeCode({ mask, size, ver: DATA_VERSION, sets, len, prizes, seed });
   const g = decodeCode(code);
   host = {
     code,
+    cards, // how many printed cards the game was made for; 0 if it was opened from a code
     order: deckFor(g).map((s) => s.id),
     pos: 0,
     prize: 0,
@@ -472,6 +533,7 @@ function renderReopen() {
 function renderSetup() {
   const count = poolFor({ mask: ui.mask, sets: ui.sets }).length;
   const need = songsNeeded(ui.size);
+  const songs = Math.min(LENGTHS[ui.len], count) || LENGTHS[ui.len];
   let note = "";
   if (!ui.sets) note = "Pick at least one kind of song.";
   else if (!ui.mask) note = "Pick at least one decade.";
@@ -505,28 +567,43 @@ function renderSetup() {
     </fieldset>
 
     <fieldset class="seg">
-      <legend class="label">Card size</legend>
-      <div class="seg-row">
-        ${[5, 4]
-          .map(
-            (k) => `<label class="seg-opt"><input type="radio" name="size" value="${k}" ${ui.size === k ? "checked" : ""} data-action="size">
-              <span>${k} × ${k}</span></label>`
-          )
-          .join("")}
+      <legend class="label">How long?</legend>
+      <div class="seg-row seg-tall">
+        ${LENGTHS_OFFERED.map((i) => {
+          const n = Math.min(LENGTHS[i], count) || LENGTHS[i];
+          return `<label class="seg-opt"><input type="radio" name="len" value="${i}" ${ui.len === i ? "checked" : ""} data-action="len">
+            <span>${n} songs<small>${gameMinutes(n)} min</small></span></label>`;
+        }).join("")}
       </div>
-      <p class="helper">${ui.size === 5 ? "24 songs and a free space in the middle. The classic." : "16 songs. Quicker games, good for small groups."}</p>
+      <p class="helper">With 1 minute per song, plus time to change songs and check winners. The first line comes after about ${firstLineMinutes(songs)} minutes.</p>
     </fieldset>
 
     <fieldset class="seg">
-      <legend class="label">How long?</legend>
+      <legend class="label">Card size</legend>
       <div class="seg-row">
-        ${LENGTHS.map(
-          (n, i) => `<label class="seg-opt"><input type="radio" name="len" value="${i}" ${ui.len === i ? "checked" : ""} data-action="len">
-            <span>${Math.min(n, count) || n} songs</span></label>`
-        ).join("")}
+        ${[5, 4]
+          .map((k) => {
+            const off = LENGTHS[ui.len] < songsNeeded(k);
+            return `<label class="seg-opt ${off ? "is-off" : ""}"><input type="radio" name="size" value="${k}" ${ui.size === k ? "checked" : ""} ${off ? "disabled" : ""} data-action="size">
+              <span>${k} × ${k}</span></label>`;
+          })
+          .join("")}
       </div>
-      <p class="helper">About ${Math.min(LENGTHS[ui.len], count) || LENGTHS[ui.len]} minutes if you play a minute of each song. The full card comes near the end.</p>
+      <p class="helper">${
+        ui.size === 5
+          ? "24 songs and a free space in the middle. The classic."
+          : LENGTHS[ui.len] < songsNeeded(5)
+            ? `16 songs. A ${LENGTHS[ui.len]}-song game is too short for the big card.`
+            : "16 songs. Bigger squares, but longer waits between your songs."
+      }</p>
     </fieldset>
+
+    <div class="field">
+      <label class="label" for="cards-n">How many cards will you print?</label>
+      <input class="input input-lg" id="cards-n" type="number" inputmode="numeric" min="1" max="${PRINT_MAX}" value="${esc(ui.cards)}" aria-describedby="cards-help cards-err" ${ui.cardsError ? 'aria-invalid="true"' : ""}>
+      <p class="field-error" id="cards-err" role="alert">${esc(ui.cardsError)}</p>
+      <p class="helper" id="cards-help">One for each player. The game is picked so two of these cards never win a prize on the same song. Cards on phones are random, so they can still tie.</p>
+    </div>
 
     <fieldset class="seg">
       <legend class="label">How many prizes?</legend>
@@ -547,6 +624,13 @@ function renderSetup() {
 
 /* ----- Share the code ----- */
 
+function tieNote(g, n) {
+  if (tieFree(g, n)) return `No ties between printed cards 1 to ${n}`;
+  return host.cards === n
+    ? `Cards 1 to ${n} can tie: this mix has too few songs to avoid it`
+    : `Cards 1 to ${n} can tie. To avoid it, host a new game for ${n} cards`;
+}
+
 function renderShare() {
   const g = hostGame();
   return `
@@ -555,8 +639,9 @@ function renderShare() {
       <h1 class="code" aria-label="Game code ${esc(host.code.split("").join(" "))}">${esc(host.code)}</h1>
       <ul class="share-meta">
         <li>${icon("music-notes")} ${esc(mixLabel(g))}</li>
-        <li>${icon("ticket")} ${g.size} × ${g.size} cards, ${host.order.length} songs</li>
+        <li>${icon("ticket")} ${g.size} × ${g.size} cards, ${host.order.length} songs, about ${gameMinutes(host.order.length)} minutes</li>
         <li>${icon("trophy")} ${esc(prizeSteps(g))}</li>
+        ${host.cards > 1 ? `<li>${icon("check-circle")} ${esc(tieNote(g, host.cards))}</li>` : ""}
       </ul>
       <p class="share-note">Each phone gets its own card with a number. Write down a winner's number when they shout Bingo, you check it here. "Save playlist" downloads the game as a file that works offline. It shows one song at a time, so you can play too.</p>
     </div>
@@ -824,6 +909,7 @@ function renderPrint() {
       <div class="field">
         <label class="label" for="print-n">How many cards?</label>
         <input class="input input-lg" id="print-n" name="n" type="number" inputmode="numeric" min="1" max="${PRINT_MAX}" value="${n}">
+        <p class="helper" id="print-ties">${n > 1 ? `${esc(tieNote(g, n))}. Hand them out from number 1.` : ""}</p>
         <p class="helper">Print at 100% size, or pick "Save as PDF" to print later.</p>
         <p class="helper">Every card shows game code <b>${esc(g.code)}</b>. On the night, open "Host a game you printed" and type it, on any phone.</p>
       </div>
@@ -1269,6 +1355,11 @@ const go = (v, opts) => {
   render(opts);
 };
 
+function setSize(size) {
+  ui.size = size;
+  if (size === 4 && PRIZE_COUNTS[ui.prizes] === 5) ui.prizes = 2;
+}
+
 const actions = {
   "go-intro": () => go("intro"),
   "go-setup": () => go("setup"),
@@ -1333,6 +1424,7 @@ const actions = {
   },
   len: (el) => {
     ui.len = Number(el.value);
+    setSize(LENGTHS[ui.len] < songsNeeded(ui.wantSize) ? 4 : ui.wantSize);
     render({ focus: `input[name="len"][value="${ui.len}"]`, keepScroll: true });
   },
   prizes: (el) => {
@@ -1340,12 +1432,16 @@ const actions = {
     render({ focus: `input[name="prizes"][value="${ui.prizes}"]`, keepScroll: true });
   },
   size: (el) => {
-    ui.size = Number(el.value);
-    if (ui.size === 4 && PRIZE_COUNTS[ui.prizes] === 5) ui.prizes = 2;
-    render({ focus: `input[name="size"][value="${ui.size}"]` });
+    ui.wantSize = Number(el.value);
+    setSize(ui.wantSize);
+    render({ focus: `input[name="size"][value="${ui.size}"]`, keepScroll: true });
   },
   create: async () => {
     if (!ui.mask || !ui.sets || poolFor({ mask: ui.mask, sets: ui.sets }).length < songsNeeded(ui.size)) return;
+    const cards = Number(ui.cards);
+    const okCards = Number.isInteger(cards) && cards >= 1 && cards <= PRINT_MAX;
+    ui.cardsError = okCards ? "" : `Type a number from 1 to ${PRINT_MAX}.`;
+    if (!okCards) return render({ focus: "#cards-n" });
     if (host && !host.done && host.pos > 0) {
       const ok = await confirmBox({
         title: "Start a new game?",
@@ -1354,7 +1450,9 @@ const actions = {
       });
       if (!ok) return;
     }
-    newHost({ mask: ui.mask, sets: ui.sets, size: ui.size, len: ui.len, prizes: ui.prizes });
+    const settings = { mask: ui.mask, sets: ui.sets, size: ui.size, len: ui.len, prizes: ui.prizes };
+    newHost({ ...settings, seed: pickSeed(settings, cards), cards });
+    ui.printCount = cards;
     ui.shareNote = "";
     go("share");
   },
@@ -1385,15 +1483,12 @@ const actions = {
     const song = current();
     const ok = await confirmBox({
       title: "Undo the last song?",
-      body: `"${song.title}" goes back in the pile and can come up again later.`,
+      body: `"${song.title}" stays the next song. Tap "Next song" to play it again.`,
       ok: "Undo",
     });
     if (!ok) return;
-    // Put it back at a random spot in the songs still to come.
-    const id = host.order.splice(host.pos - 1, 1)[0];
+    // The order stays the same: every card's win, and a game without ties, depends on it.
     host.pos--;
-    const rest = host.order.length - host.pos;
-    host.order.splice(host.pos + 1 + Math.floor(Math.random() * rest), 0, id);
     saveHost();
     render();
   },
@@ -1477,8 +1572,12 @@ root.addEventListener("input", (e) => {
   if (e.target.id === "print-n") {
     const n = Math.round(Number(e.target.value));
     const btn = e.target.form?.querySelector('button[type="submit"]');
-    if (btn && n >= 1 && n <= PRINT_MAX) btn.innerHTML = `${icon("printer")} Print ${n === 1 ? "1 card" : `${n} cards`}`;
+    if (btn && n >= 1 && n <= PRINT_MAX) {
+      btn.innerHTML = `${icon("printer")} Print ${n === 1 ? "1 card" : `${n} cards`}`;
+      root.querySelector("#print-ties").textContent = n > 1 ? `${tieNote(hostGame(), n)}. Hand them out from number 1.` : "";
+    }
   }
+  if (e.target.id === "cards-n") ui.cards = e.target.value;
   if (e.target.id === "reopen-code") {
     const el = e.target;
     const clean = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LEN);

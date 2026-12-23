@@ -11,12 +11,23 @@ Folder: `games/music-bingo/`
 
 ## How a game works
 
-- The host picks songs (International, Italian, or both), decades, card size (5×5 with a free middle, or 4×4), length (30, 45 or 60 songs) and prizes (2 to 5).
+- The host picks songs (International, Italian, or both), decades, card size (5×5 with a free middle, or 4×4), length (20, 30 or 45 songs), how many cards get printed, and prizes (2 to 5).
+- **Lengths** at 1 minute per song, with pauses: 20 songs = 25 min (4×4 cards only), 30 = 40 min, 45 = 55 min. The owner found an hour too long, so 60 songs was retired. It stays in the `LENGTHS` list because codes store the place in that list. Only add at the end.
 - A **line is a full row**, no columns or diagonals: easier to check on paper, prizes spread out better, and it matches the pandoro's layers.
 - Prizes in order: 1 line, 2 lines, ... and the full card is always last. A 4×4 card has at most 4 prizes.
 - With 45 songs and about 15 cards, the prizes come after about 18, 28, 34 and 41 songs. Full cards come after about 90% of the songs, whatever the number of players.
 - Players use a printed card (numbers 1 to 60) or their phone (1000 to 9999), mixed in one game if they like. The host checks a card by its number.
 - The app doesn't play music. It shows one song at a time, so the host can play too.
+
+## No ties
+
+The code fixes the song order and every card, so the winners are known before the game starts. `pickSeed()` tries at least 400 of the 2048 seeds and keeps one where no two printed cards (1 to the number of cards asked) win a prize on the same song. Among those it prefers games that stay free of ties if the last 1 to 3 cards aren't used, and where each prize goes to a different card. Without this, about 2 of 3 games with 45 songs, 10 cards and 5 prizes had a tie.
+
+- Only for printed cards, handed out from number 1. Phone cards have random numbers, so they can tie.
+- A missed song or a late shout can still give two winners. The game can't prevent that.
+- Undo must never change the song order (it used to), or the promise breaks.
+- The last 30 codes made on a phone aren't used again (`st.mb.made.v1`).
+- Two games can still share songs: about 3 of 30 for international, about 14 of 30 for Italian only.
 
 ## Game codes
 

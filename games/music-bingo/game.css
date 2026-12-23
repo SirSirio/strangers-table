@@ -433,6 +433,18 @@ textarea.input {
   transition: background-color 200ms ease, color 200ms ease;
 }
 
+.seg-tall .seg-opt span {
+  min-height: 58px;
+  align-content: center;
+  line-height: 1.25;
+}
+
+.seg-tall small {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
 .seg-opt input:checked + span {
   background: var(--surface);
   color: var(--ink);
@@ -647,7 +659,7 @@ textarea.input {
 }
 
 .code {
-  font-size: clamp(5rem, 30vw, 8.5rem) !important;
+  font-size: clamp(2.9rem, 17.5vw, 6rem) !important; /* 5 wide letters (M, W) still fit */
   letter-spacing: 0.04em;
   line-height: 0.95;
   font-variant-numeric: tabular-nums;
