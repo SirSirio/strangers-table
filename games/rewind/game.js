@@ -7,6 +7,9 @@ const HOME = "https://sirsirio.github.io/strangers-table/games/rewind/";
 const CLIPS = "https://audio-ssl.itunes.apple.com/itunes-assets/";
 const KEY = "st.rw.game.v1";
 const KEY_NAMES = "st.rw.names.v1";
+const KEY_PEOPLE = "st.rw.people.v1";
+const TEAMS = ["Red team", "Blue team", "Green team", "Yellow team"];
+const MAX_PEOPLE = 24;
 const GOALS = [5, 8, 10];
 const LIVES = 3;
 const MAX_PLAYERS = 8;
@@ -50,8 +53,10 @@ let game = store.get(KEY, null);
 if (game && (!Array.isArray(game.players) || ![game.song, ...game.players.flatMap((p) => p.line)].every((id) => !id || byId.has(id)))) game = null;
 
 const ui = {
-  mode: "race",
+  mode: "race", // race: everyone for themselves | teams | team: all together, one line
   names: store.get(KEY_NAMES, []),
+  teams: 2,
+  people: store.get(KEY_PEOPLE, []), // [{ name, team }]
   nameError: "",
   sets: 3,
   mask: 15,
@@ -66,11 +71,17 @@ const ui = {
   sides: "two",
   look: "color",
 };
+ui.teams = Math.max(2, ...ui.people.map((x) => x.team + 1));
 const save = () => store.set(KEY, game);
 
 const poolFor = () => SONGS.filter((s) => ui.sets & (1 << s.set) && ui.mask & (1 << s.decade));
 const player = () => game.players[game.turn];
 const points = (p) => p.line.length + p.stars;
+const sideCount = () => (ui.mode === "teams" ? ui.teams : ui.names.length);
+const teamOf = (t) => ui.people.filter((x) => x.team === t).map((x) => x.name);
+// Who holds the phone: the names in a team take turns. Empty when the team has no names.
+const holder = (p, round = game.round) => (p.members?.length ? p.members[round % p.members.length] : "");
+const teamDot = (t) => (t === undefined ? "" : `<span class="team-dot t${t}" aria-hidden="true"></span>`);
 
 /* ---------- Mystery sound: a 30-second clip, never showing what it is ---------- */
 
@@ -210,8 +221,11 @@ function draw() {
 
 function newGame(pool = poolFor().map((s) => s.id)) {
   const team = ui.mode === "team";
-  const names = team ? ["Your line"] : ui.names;
-  game = { mode: ui.mode, goal: ui.goal, pool, deck: shuffle(pool), players: names.map((name) => ({ name, line: [], stars: 0 })), turn: 0, lives: LIVES, song: "", result: null, winners: [] };
+  const sides =
+    ui.mode === "teams"
+      ? TEAMS.slice(0, ui.teams).map((name, t) => ({ name, team: t, members: teamOf(t) }))
+      : (team ? ["Your line"] : ui.names).map((name) => ({ name }));
+  game = { round: 0, mode: ui.mode, goal: ui.goal, pool, deck: shuffle(pool), players: sides.map((x) => ({ ...x, line: [], stars: 0 })), turn: 0, lives: LIVES, song: "", result: null, winners: [] };
   game.players.forEach((p) => p.line.push(draw()));
   game.song = draw();
   ui.slot = null;
@@ -251,6 +265,7 @@ function nextTurn() {
     return;
   }
   game.turn = (game.turn + 1) % game.players.length;
+  if (game.turn === 0) game.round++;
   game.song = draw();
   game.result = null;
   ui.slot = null;
@@ -313,47 +328,87 @@ function renderIntro() {
 
 function setupNote() {
   const n = poolFor().length;
-  const need = ui.mode === "team" ? ui.goal + LIVES + 10 : Math.max(30, ui.names.length * (ui.goal + 2));
+  const need = ui.mode === "team" ? ui.goal + LIVES + 10 : Math.max(30, sideCount() * (ui.goal + 2));
   if (!ui.sets) return "Pick at least one kind of song.";
   if (!ui.mask) return "Pick at least one decade.";
   if (n < need) return `Only ${plural(n, "song")}, and this game needs about ${need}. Add a decade or play to fewer.`;
   return "";
 }
 
+// Names are optional in teams, but if you add them every team needs at least one.
+function sidesNote() {
+  if (ui.mode === "race" && ui.names.length < 2) return "Add at least 2 names.";
+  if (ui.mode === "teams" && ui.people.length) {
+    const empty = TEAMS.slice(0, ui.teams).filter((_, t) => !teamOf(t).length);
+    if (empty.length) return `Nobody in the ${empty[0].toLowerCase()} yet. Add names, or remove them all to play without.`;
+  }
+  return "";
+}
+
+const nameForm = (label, note = "") => `<form class="add-form" data-form="name" novalidate>
+      <label class="label" for="name">${label}</label>
+      <div class="add-row"><input class="input" id="name" name="name" maxlength="18" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Add a name" ${ui.nameError ? 'aria-invalid="true"' : ""} aria-describedby="name-err">
+      <button class="btn btn-ink add-btn" type="submit">Add</button></div>
+      <p class="field-error" id="name-err" role="alert">${esc(ui.nameError)}</p>
+      ${note ? `<p class="helper">${note}</p>` : ""}
+    </form>`;
+
+const racePicker = () =>
+  nameForm("Players") +
+  (ui.names.length
+    ? `<ul class="player-list">${ui.names.map((n, i) => `<li><span class="seat">${i + 1}</span><span class="pname">${esc(n)}</span><button class="icon-btn" data-action="remove" data-i="${i}" aria-label="Remove ${esc(n)}">${icon("x")}</button></li>`).join("")}</ul>`
+    : `<p class="helper">Add at least 2.</p>`);
+
+function teamPicker() {
+  return `<fieldset class="seg">
+      <legend class="label">How many teams?</legend>
+      ${seg("teams", [2, 3, 4].map((n) => [n, String(n)]), ui.teams, "teams")}
+    </fieldset>
+    ${nameForm("Who's playing?", ui.people.length ? "Tap a name to move it to the next team." : "You can skip this. With names, the app says whose turn it is to hold the phone.")}
+    <div class="team-list">${TEAMS.slice(0, ui.teams)
+      .map(
+        (name, t) => `<section class="team-box t${t}"><h2>${teamDot(t)}${name}</h2>${
+          teamOf(t).length
+            ? `<ul>${ui.people
+                .map((x, i) =>
+                  x.team === t
+                    ? `<li><button type="button" class="team-name" data-action="move" data-i="${i}" aria-label="Move ${esc(x.name)} to the next team">${esc(x.name)}</button><button type="button" class="team-x" data-action="drop" data-i="${i}" aria-label="Remove ${esc(x.name)}">${icon("x")}</button></li>`
+                    : ""
+                )
+                .join("")}</ul>`
+            : `<p class="helper">No names</p>`
+        }</section>`
+      )
+      .join("")}</div>
+    ${ui.people.length > 2 ? `<button class="btn btn-ghost btn-block" type="button" data-action="shuffle-teams">${icon("shuffle")} Mix the teams</button>` : ""}`;
+}
+
 function renderSetup() {
-  const note = setupNote();
+  const note = setupNote() || (ui.mode === "teams" ? sidesNote() : "");
   const team = ui.mode === "team";
   return `
     <h1>New game</h1>
     <fieldset class="seg">
       <legend class="label">How do you want to play?</legend>
-      ${seg("mode", [["race", "Against each other"], ["team", "Together"]], ui.mode, "mode")}
-      <p class="helper">${team ? `One line for everybody. ${LIVES} mistakes and it's over.` : "Everyone builds their own line. Pass the phone around."}</p>
+      ${seg("mode", [["race", "Solo"], ["teams", "Teams"], ["team", "Together"]], ui.mode, "mode")}
+      <p class="helper">${team ? `One line for everybody. ${LIVES} mistakes and it's over.` : ui.mode === "teams" ? "Each team builds one line. Talk it over, then lock it in." : "Everyone builds their own line. Pass the phone around."}</p>
     </fieldset>
     ${
       team
         ? ""
-        : `<form class="add-form" data-form="name" novalidate>
-      <label class="label" for="name">Players or teams</label>
-      <div class="add-row"><input class="input" id="name" name="name" maxlength="18" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Add a name" ${ui.nameError ? 'aria-invalid="true"' : ""} aria-describedby="name-err">
-      <button class="btn btn-ink add-btn" type="submit">Add</button></div>
-      <p class="field-error" id="name-err" role="alert">${esc(ui.nameError)}</p>
-    </form>
-    ${
-      ui.names.length
-        ? `<ul class="player-list">${ui.names.map((n, i) => `<li><span class="seat">${i + 1}</span><span class="pname">${esc(n)}</span><button class="icon-btn" data-action="remove" data-i="${i}" aria-label="Remove ${esc(n)}">${icon("x")}</button></li>`).join("")}</ul>`
-        : `<p class="helper">Add at least 2.</p>`
-    }`
+        : ui.mode === "teams"
+          ? teamPicker()
+          : racePicker()
     }
     ${songPicker()}
     <fieldset class="seg">
       <legend class="label">Play to</legend>
       ${seg("goal", GOALS.map((g) => [g, `${g} ${team ? "songs" : "points"}`]), ui.goal, "goal")}
-      <p class="helper">Every song in your line is a point.${team ? "" : ` About ${Math.round((ui.goal * Math.max(2, ui.names.length) * 1.5 * 1.3) / 5) * 5} minutes.`}</p>
+      <p class="helper">Every song in your line is a point.${team ? "" : ` About ${Math.round((ui.goal * Math.max(2, sideCount()) * 1.5 * 1.3) / 5) * 5} minutes.`}</p>
     </fieldset>
     <p class="field-error" role="alert">${esc(note)}</p>
     <div class="actions sticky-actions">
-      <button class="btn btn-primary btn-block" data-action="start" ${note || (!team && ui.names.length < 2) ? "disabled" : ""}>Start ${icon("arrow-right")}</button>
+      <button class="btn btn-primary btn-block" data-action="start" ${note || sidesNote() ? "disabled" : ""}>Start ${icon("arrow-right")}</button>
     </div>`;
 }
 
@@ -378,7 +433,8 @@ function renderTurn() {
   const p = player();
   const slot = (i) => `<li><button class="slot" type="button" data-action="slot" data-i="${i}" aria-pressed="${ui.slot === i}">${ui.slot === i ? "Here: " : ""}${slotLabel(p.line, i)}</button></li>`;
   return `
-    <div class="turn-head"><h1>${game.mode === "team" ? "What year is this?" : `${esc(p.name)}'s turn`}</h1>${scoreOf(p)}</div>
+    <div class="turn-head"><h1>${game.mode === "team" ? "What year is this?" : `${teamDot(p.team)}${esc(p.name)}'s turn`}</h1>${scoreOf(p)}</div>
+    ${holder(p) ? `<p class="holder"><b>${esc(holder(p))}</b> holds the phone. The whole team can help.</p>` : ""}
     ${tape(game.song, "Mystery song")}
     <div><div class="line-ends"><span>Where does it go?</span><span>Oldest first</span></div></div>
     <ol class="line">${slot(0)}${p.line.map((id, i) => songRow(id) + slot(i + 1)).join("")}</ol>
@@ -402,14 +458,15 @@ function renderResult() {
   const p = player();
   const over = isOver();
   const next = game.players[(game.turn + 1) % game.players.length];
+  const nextHolder = holder(next, game.round + (game.turn === game.players.length - 1 ? 1 : 0));
   const line = r.right ? (r.exact ? "Exact year! 2 points." : "Right! The song is yours.") : game.mode === "team" ? (game.lives ? `Wrong place. ${plural(game.lives, "life", "lives")} left.` : "Wrong place. That was the last life.") : "Wrong place. The song is gone.";
   return `
     <p class="verdict" tabindex="-1" role="status">${icon(r.right ? "check-circle" : "x")} ${line}</p>
     ${answer(byId.get(game.song))}
     ${credit(byId.get(game.song))}
-    <div class="turn-head"><h2>${game.mode === "team" ? "Your line" : `${esc(p.name)}'s line`}</h2>${scoreOf(p)}</div>
+    <div class="turn-head"><h2>${game.mode === "team" ? "Your line" : `${teamDot(p.team)}${esc(p.name)}'s line`}</h2>${scoreOf(p)}</div>
     <ol class="line">${p.line.map((id) => songRow(id, id === game.song)).join("")}</ol>
-    <div class="actions sticky-actions"><button class="btn btn-primary btn-block" data-action="next">${over ? "See how it ended" : game.mode === "team" ? "Next song" : `Pass the phone to ${esc(next.name)}`} ${icon("arrow-right")}</button></div>`;
+    <div class="actions sticky-actions"><button class="btn btn-primary btn-block" data-action="next">${over ? "See how it ended" : game.mode === "team" ? "Next song" : `Pass the phone to ${next.members ? `${nextHolder ? `${esc(nextHolder)}, ` : "the "}${esc(next.name.toLowerCase())}` : esc(next.name)}`} ${icon("arrow-right")}</button></div>`;
 }
 
 function renderEnd() {
@@ -420,8 +477,8 @@ function renderEnd() {
   return `
     <div class="winner"><span class="winner-icon">${icon(team && !won ? "cassette-tape" : "trophy")}</span>
       <p class="kicker">${team ? (won ? "You made it" : "Out of lives") : "Winner"}</p>
-      <h1>${team ? `${points(p)} points` : esc(game.winners[0])}</h1></div>
-    ${team ? `<h2>Your line</h2><ol class="line">${p.line.map((id) => songRow(id)).join("")}</ol>` : `<ol class="ranking">${sorted.map((x) => `<li><span>${esc(x.name)}</span><span>${plural(points(x), "point")}</span></li>`).join("")}</ol>`}
+      <h1>${team ? `${points(p)} points` : esc(game.winners[0])}</h1>${sorted[0].members?.length ? `<p class="winner-names">${esc(sorted[0].members.join(", "))}</p>` : ""}</div>
+    ${team ? `<h2>Your line</h2><ol class="line">${p.line.map((id) => songRow(id)).join("")}</ol>` : `<ol class="ranking">${sorted.map((x) => `<li><span>${teamDot(x.team)}${esc(x.name)}</span><span>${plural(points(x), "point")}</span></li>`).join("")}</ol>`}
     <div class="actions"><button class="btn btn-primary btn-block" data-action="again">Play again ${icon("arrow-right")}</button><button class="btn btn-ghost btn-block" data-action="go-setup">Change the game</button></div>`;
 }
 
@@ -458,12 +515,13 @@ function renderCards() {
     <p class="hint">Print the cards once and keep them. You need one phone to play the songs.</p>
     <h2>How to play</h2>
     <ol class="rules">
-      <li>Everyone takes one card and puts it year side up. That's the start of your line.</li>
+      <li>Each player or team takes one card and puts it year side up. That's the start of your line.</li>
       <li>On your turn, take a card from the pile without turning it over. Scan it and listen.</li>
       <li>Put it in your line where you think it belongs, oldest to newest.</li>
       <li>Flip it. Right place: keep it. Wrong place: put it away.</li>
       <li>Said the exact year out loud before flipping? Take an extra card as a point.</li>
       <li>First to 8 cards wins. Finish the round, so everyone gets the same number of turns.</li>
+      <li>In teams, one line per team: talk it over, and take turns with the phone. 2 to 4 teams works best.</li>
     </ol>
     <div class="actions">
       <button class="btn btn-primary btn-block" data-action="go-print">${icon("printer")} Print the cards</button>
@@ -562,7 +620,7 @@ function renderPrint() {
     ${songPicker()}
     <fieldset class="seg"><legend class="label">How many cards?</legend>
       ${seg("count", COUNTS.map((c) => [c, c ? String(c) : `All ${total}`]), ui.count, "count")}
-      <p class="helper">60 is enough for up to 5 people. Smaller sets are spread evenly over the years.</p></fieldset>
+      <p class="helper">60 is enough for up to 5 players or teams. Smaller sets are spread evenly over the years.</p></fieldset>
     <fieldset class="seg"><legend class="label">Card size</legend>
       ${seg("size", [["large", "6 cm, 12 a page"], ["small", "4.7 cm, 24 a page"]], ui.size, "size")}</fieldset>
     <fieldset class="seg"><legend class="label">Printer</legend>
@@ -644,6 +702,12 @@ const flip = (key) => (el) => {
   render({ focus: `input[name="${el.name}"][value="${el.value}"]`, keepScroll: true });
 };
 
+const savePeople = () => store.set(KEY_PEOPLE, ui.people);
+function smallestTeam() {
+  const sizes = [...Array(ui.teams)].map((_, t) => teamOf(t).length);
+  return sizes.indexOf(Math.min(...sizes));
+}
+
 const actions = {
   "go-intro": () => go("intro"),
   "go-setup": () => go("setup"),
@@ -668,8 +732,30 @@ const actions = {
     store.set(KEY_NAMES, ui.names);
     render({ focus: "#name", keepScroll: true });
   },
+  teams: (el) => {
+    ui.teams = Number(el.value);
+    ui.people.filter((x) => x.team >= ui.teams).forEach((x) => (x.team = smallestTeam()));
+    savePeople();
+    render({ focus: `input[name="teams"][value="${ui.teams}"]`, keepScroll: true });
+  },
+  move: (el) => {
+    const x = ui.people[Number(el.dataset.i)];
+    x.team = (x.team + 1) % ui.teams;
+    savePeople();
+    render({ focus: `.team-name[data-i="${el.dataset.i}"]`, keepScroll: true });
+  },
+  drop: (el) => {
+    ui.people.splice(Number(el.dataset.i), 1);
+    savePeople();
+    render({ focus: "#name", keepScroll: true });
+  },
+  "shuffle-teams": () => {
+    ui.people = shuffle(ui.people).map((x, i) => ({ ...x, team: i % ui.teams }));
+    savePeople();
+    render({ focus: '[data-action="shuffle-teams"]', keepScroll: true });
+  },
   start: async () => {
-    if (setupNote() || (ui.mode === "race" && ui.names.length < 2)) return;
+    if (setupNote() || sidesNote()) return;
     if (game && !game.done && !(await confirmBox({ title: "Start a new game?", body: "The game you're in the middle of will be gone.", ok: "Start new game" }))) return;
     newGame();
     go("turn");
@@ -678,6 +764,10 @@ const actions = {
     ui.mode = game.mode;
     ui.goal = game.goal;
     if (game.mode === "race") ui.names = game.players.map((p) => p.name);
+    if (game.mode === "teams") {
+      ui.teams = game.players.length;
+      ui.people = game.players.flatMap((p) => p.members.map((name) => ({ name, team: p.team })));
+    }
     newGame(game.pool);
     go("turn");
   },
@@ -729,11 +819,17 @@ root.addEventListener("submit", (e) => {
   const form = e.target;
   if (form.dataset.form === "name") {
     const name = form.name.value.replace(/\s+/g, " ").trim();
+    const teams = ui.mode === "teams";
+    const taken = teams ? ui.people.map((x) => x.name) : ui.names;
     ui.nameError = "";
     if (!name) ui.nameError = "Type a name first.";
-    else if (ui.names.some((n) => n.toLowerCase() === name.toLowerCase())) ui.nameError = `${name} is already playing.`;
-    else if (ui.names.length >= MAX_PLAYERS) ui.nameError = `${MAX_PLAYERS} is the most. Make teams instead.`;
-    else {
+    else if (taken.some((n) => n.toLowerCase() === name.toLowerCase())) ui.nameError = `${name} is already playing.`;
+    else if (teams && taken.length >= MAX_PEOPLE) ui.nameError = `${MAX_PEOPLE} names is the most.`;
+    else if (!teams && taken.length >= MAX_PLAYERS) ui.nameError = `${MAX_PLAYERS} is the most. Pick Teams above instead.`;
+    else if (teams) {
+      ui.people.push({ name, team: smallestTeam() });
+      savePeople();
+    } else {
       ui.names.push(name);
       store.set(KEY_NAMES, ui.names);
     }

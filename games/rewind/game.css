@@ -378,6 +378,90 @@ textarea.input {
   overflow-wrap: anywhere;
 }
 
+/* ---------- Teams ---------- */
+
+.t0 { --team: #e5484d; }
+.t1 { --team: #3b7de0; }
+.t2 { --team: #2f9e62; }
+.t3 { --team: #e8b11c; }
+
+.team-dot {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  margin-right: 0.36em;
+  border-radius: 50%;
+  background: var(--team);
+}
+
+.team-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.team-box {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--team);
+}
+
+.team-box h2 {
+  font-size: 17px;
+}
+
+.team-box ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-box li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+
+.team-name,
+.team-x {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.team-name {
+  padding: 4px 0 4px 14px;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.team-x {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+
+.holder {
+  margin: -6px 0 0;
+  color: var(--ink-2);
+}
+
+.winner-names {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
 .empty {
   display: grid;
   justify-items: center;

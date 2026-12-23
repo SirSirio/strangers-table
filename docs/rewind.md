@@ -12,7 +12,11 @@ The rules of "put it in order" games are common property. Name, cassette look an
 
 ## Two ways to play
 
-**Phone.** 2 to 8 players or teams, each with their own line, first to 5, 8 or 10 points. Or together: one line, 3 lives.
+**Phone.** Three modes:
+- **Solo:** 2 to 8 players, each with their own line, first to 5, 8 or 10 points.
+- **Teams:** 2 to 4 teams (red, blue, green, yellow), one line per team. Names are optional, up to 24. New names go to the smallest team, a tap moves a name to the next team, "Mix the teams" shuffles. With names, the app says who in the team holds the phone, taking turns. In the code this is mode `teams`; `team` is the older Together mode.
+- **Together:** one line for everybody, 3 lives.
+
 Right place: keep the song. Exact year as well: 1 extra point. Everyone gets the same number of turns, and a tie means another round. Same year on either side counts as right.
 
 **Printed cards.** QR code on the front, year, title and artist on the back (colour = decade).
