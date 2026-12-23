@@ -48,7 +48,7 @@ function shuffle(arr) {
 
 /* ---------- State ---------- */
 
-let view = "intro"; // intro | setup | turn | result | end | mystery | code | print | cards
+let view = "intro"; // intro | setup | turn | result | end | mystery | how | code | print | cards
 let game = store.get(KEY, null);
 if (game && (!Array.isArray(game.players) || ![game.song, ...game.players.flatMap((p) => p.line)].every((id) => !id || byId.has(id)))) game = null;
 
@@ -296,7 +296,7 @@ function renderBar() {
   if (view === "turn" || view === "result") {
     return `<button class="icon-btn" data-action="go-intro" aria-label="Leave game">${icon("x")}</button>${title(game.mode === "team" ? `Get ${game.goal} in a line` : `First to ${game.goal}`)}`;
   }
-  return back(view === "print" ? "go-cards" : "go-intro") + title({ setup: "New game", end: "Rewind", mystery: "Mystery song", code: "Mystery song", cards: "Play with cards", print: "Print cards" }[view]);
+  return back({ print: "go-cards", how: "close-how" }[view] || "go-intro") + title({ how: "Rewind", setup: "New game", end: "Rewind", mystery: "Mystery song", code: "Mystery song", cards: "Play with cards", print: "Print cards" }[view]);
 }
 
 const chip = (type, name, value, on, action, label) =>
@@ -499,6 +499,7 @@ function renderMystery() {
     ${tape(s.id, `Card ${s.id}`)}
     ${ui.shown ? answer(s) + credit(s) : `<p class="hint center" style="margin-inline:auto">Place the card in your line. Then flip it to see if you're right.</p>`}
     <div class="actions">
+      <button class="btn btn-ghost btn-block" data-action="go-how">${icon("question")} New here? How to play</button>
       <button class="btn btn-ghost btn-block" data-action="show">${icon("eye")} ${ui.shown ? "Hide the answer" : "Show the answer here"}</button>
       <button class="btn btn-text" data-action="go-code">Type another card's code</button>
       <p class="helper center">Next card: scan its code with your camera.</p>
@@ -549,7 +550,7 @@ function demoText() {
 function renderHowTo() {
   const face = `<div class="hw-face">${front(DEMO)}</div>`;
   return `<section class="howto" aria-labelledby="howto-h">
-      <h2 id="howto-h">How to play</h2>
+      <h2 id="howto-h" ${view === "how" ? 'class="sr-only"' : ""}>${view === "how" ? "Step by step" : "How to play"}</h2>
       <div class="hw-scene" data-step="${ui.step}" data-slot="${ui.demoSlot ?? ""}" data-right="${ui.demoSlot === DEMO_RIGHT}">
         <div class="hw-art" aria-hidden="true">
           <div class="hw-pile">${face}${face}${face}<span>Pile</span></div>
@@ -596,16 +597,7 @@ function showStep(step, slot = ui.demoSlot) {
   box.querySelectorAll(".hw-dots i").forEach((d, k) => d.classList.toggle("is-now", k === step));
 }
 
-function renderCards() {
-  return `
-    <h1>Play with cards</h1>
-    <p class="hint">Print the cards once and keep them. You need one phone with internet to play the songs.</p>
-    ${renderHowTo()}
-    <div class="actions">
-      <button class="btn btn-primary btn-block" data-action="go-print">${icon("printer")} Print the cards</button>
-      <button class="btn btn-ghost btn-block" data-action="go-code">${icon("play")} Type a card's code</button>
-    </div>
-    <details class="hw-short"><summary>All the rules in short</summary>
+const shortRules = () => `<details class="hw-short"><summary>All the rules in short</summary>
       <ol class="rules">
         <li>Each player or team takes one card and puts it year side up. That's the start of your line.</li>
         <li>On your turn, take a card from the pile without turning it over. Scan it and listen.</li>
@@ -616,6 +608,27 @@ function renderCards() {
         <li>In teams, one line per team: talk it over, and take turns with the phone. 2 to 4 teams works best.</li>
       </ol>
     </details>`;
+
+// The rules on their own, for friends who just scanned a card. Nothing about printing here.
+function renderHow() {
+  return `
+    <h1>How to play</h1>
+    <p class="hint">Build a line of songs, from oldest to newest. First to 8 cards wins.</p>
+    ${renderHowTo()}
+    ${shortRules()}
+    <div class="actions"><button class="btn btn-primary btn-block" data-action="close-how">${icon("arrow-left")} Back to the song</button></div>`;
+}
+
+function renderCards() {
+  return `
+    <h1>Play with cards</h1>
+    <p class="hint">Print the cards once and keep them. You need one phone with internet to play the songs.</p>
+    ${renderHowTo()}
+    <div class="actions">
+      <button class="btn btn-primary btn-block" data-action="go-print">${icon("printer")} Print the cards</button>
+      <button class="btn btn-ghost btn-block" data-action="go-code">${icon("play")} Type a card's code</button>
+    </div>
+    ${shortRules()}`;
 }
 
 // How the paper turns, next to the printer choice: the most common printing mistake is the other edge.
@@ -758,7 +771,7 @@ async function printCards() {
 
 /* ---------- Rendering ---------- */
 
-const screens = { intro: renderIntro, setup: renderSetup, turn: renderTurn, result: renderResult, end: renderEnd, mystery: renderMystery, code: renderCode, cards: renderCards, print: renderPrint };
+const screens = { intro: renderIntro, setup: renderSetup, turn: renderTurn, result: renderResult, end: renderEnd, mystery: renderMystery, code: renderCode, cards: renderCards, how: renderHow, print: renderPrint };
 
 function render({ focus, keepScroll } = {}) {
   bar.innerHTML = renderBar();
@@ -818,6 +831,14 @@ const actions = {
   },
   "go-intro": () => go("intro"),
   "go-setup": () => go("setup"),
+  // Its own step in the browser's history, so the phone's back button returns to the song too.
+  "go-how": () => {
+    ui.step = 0;
+    ui.demoSlot = null;
+    history.pushState({ how: true }, "");
+    go("how");
+  },
+  "close-how": () => history.back(),
   "go-cards": () => {
     ui.step = 0;
     ui.demoSlot = null;
@@ -969,6 +990,10 @@ const fromHash = () => {
   return Boolean(id);
 };
 window.addEventListener("hashchange", fromHash);
+window.addEventListener("popstate", () => {
+  if (view === "how") go("mystery");
+  else if (history.state?.how && ui.mystery) go("how"); // forward again
+});
 if (document.fonts) document.fonts.ready.then(() => view === "print" && fitCards(root));
 
 if (!fromHash()) render();

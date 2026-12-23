@@ -24,7 +24,7 @@ Right place: keep the song. Exact year as well: 1 extra point. Everyone gets the
 - 6.2 cm (12 per page) or 4.7 cm (24 per page); 60, 120 or all cards.
 - Two-sided: the back page is mirrored, so choose "flip on long edge". Or one-sided: front and back next to each other, fold on the dotted line.
 - Smaller sets are spread evenly over the years and are always the same for the same choices, so a lost sheet can be printed again.
-- A scanned code opens `.../games/rewind/#K7Q`: a page that plays the clip and shows nothing else until you tap.
+- A scanned code opens `.../games/rewind/#K7Q`: a page that plays the clip and shows nothing else until you tap. It also links to the rules ("New here? How to play"), so nobody needs to bring them; the back button returns to the same song.
 
 **Printed cards depend on three things:** the site address (`HOME` in `game.js`), the song codes, and this page staying online.
 
