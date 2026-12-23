@@ -1,0 +1,52 @@
+# Rewind
+
+Folder: `games/rewind/`. Hear a mystery song, place it in your line by the year it came out.
+
+| File | Job |
+|---|---|
+| `songs.js` | 324 songs: `[code, title, artist, year, 0 int / 1 ita, single year, Apple track id, clip]` |
+| `game.js` | Phone game, mystery player for cards, card printing |
+| `assets/js/qrcode.js` | QR code maker (MIT), also used by the home page |
+
+The rules of "put it in order" games are common property. Name, cassette look and texts are ours: keep it that way.
+
+## Two ways to play
+
+**Phone.** 2 to 8 players or teams, each with their own line, first to 5, 8 or 10 points. Or together: one line, 3 lives.
+Right place: keep the song. Exact year as well: 1 extra point. Everyone gets the same number of turns, and a tie means another round. Same year on either side counts as right.
+
+**Printed cards.** QR code on the front, year, title and artist on the back (colour = decade).
+- 6.2 cm (12 per page) or 4.7 cm (24 per page); 60, 120 or all cards.
+- Two-sided: the back page is mirrored, so choose "flip on long edge". Or one-sided: front and back next to each other, fold on the dotted line.
+- Smaller sets are spread evenly over the years and are always the same for the same choices, so a lost sheet can be printed again.
+- A scanned code opens `.../games/rewind/#K7Q`: a page that plays the clip and shows nothing else until you tap.
+
+**Printed cards depend on three things:** the site address (`HOME` in `game.js`), the song codes, and this page staying online.
+
+## The clips
+
+- 30-second previews from Apple, no account needed. They need internet.
+- The address is stored per song. If Apple moves a clip, the page asks Apple for the new address with the track id, once, before showing an error.
+- The title never shows: not in the page, the tab, or on the lock screen (`mediaSession`).
+- The answer links to Apple Music (as thanks for the clip) and YouTube Music.
+
+## Which year counts
+
+**The year the recording you hear first came out, on an album or as a single.** If the single came later, the answer says so ("On the album in 1982, a single in 1983").
+
+Checked in December 2026 against Wikipedia (English and Italian) and Apple Music, with MusicBrainz for some. 28 years differ from Music Bingo, which has years from memory.
+
+Left out, because the sources give more than one year: Better Off Alone, Thank You (Dido), Royals, Turn the Lights Off.
+
+Chosen on purpose:
+- Take On Me is 1985, the version everyone knows. An earlier recording came out in 1984.
+- Macarena is the Bayside Boys Remix, 1995. The original is from 1993.
+- Old Town Road is the version with Billy Ray Cyrus, 2019.
+- The Man Who Sold the World is Nirvana's unplugged version, 1994.
+
+## Adding or fixing a song
+
+1. `python3 tools/find-song.py "Title" "Artist"` shows Apple's versions, Wikipedia's release text, and a new unused code.
+2. Pick the **original** recording: not live, karaoke, remix, sped up, or re-recorded. Watch the album name and length. Search results often put a wrong version first.
+3. Decide the year with the rule above and add the row. Fixing a year or clip of an existing song is fine; changing its code is not.
+4. Run the tests in `docs/testing.md`.

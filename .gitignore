@@ -1,3 +1,6 @@
 .playwright-mcp/
 .DS_Store
 Thumbs.db
+tools/test/out/
+node_modules/
+__pycache__/

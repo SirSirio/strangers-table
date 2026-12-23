@@ -39,6 +39,10 @@ When you change any file, bump `VERSION` in `sw.js` so phones that already cache
 2. Reuse `assets/css/base.css` (colours, fonts, buttons) and `assets/js/icons.js`.
 3. Add a card for it in the games section of `index.html`, and its files to `sw.js`.
 
+## Working on it
+
+Start with [CLAUDE.md](CLAUDE.md) and [docs/STATUS.md](docs/STATUS.md): rules, current state and decisions.
+
 ## Credits
 
 Icons by [Phosphor](https://phosphoricons.com) (MIT). Fonts: Bricolage Grotesque, Figtree and Berkshire Swash (SIL Open Font License). QR codes by [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).
