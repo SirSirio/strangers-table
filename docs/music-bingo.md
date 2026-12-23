@@ -21,7 +21,7 @@ Folder: `games/music-bingo/`
 
 ## No ties
 
-The code fixes the song order and every card, so the winners are known before the game starts. `pickSeed()` tries at least 400 of the 2048 seeds and keeps one where no two printed cards (1 to the number of cards asked) win a prize on the same song. Among those it prefers games that stay free of ties if the last 1 to 3 cards aren't used, and where each prize goes to a different card. Without this, about 2 of 3 games with 45 songs, 10 cards and 5 prizes had a tie.
+The code fixes the song order and every card, so the winners are known before the game starts. `pickSeed()` tries at least 400 of the 2048 seeds and keeps one where no two printed cards (1 to the number of cards asked) win a prize on the same song. Among those it prefers games that stay free of ties if the last 1 to 3 cards aren't used, and, with 6 cards or more, where each prize goes to a different card. With 5 or fewer it's left to chance. Owner's choice: the app must not tell players about this, so they keep hoping for a second prize. Without this, about 2 of 3 games with 45 songs, 10 cards and 5 prizes had a tie.
 
 - Only for printed cards, handed out from number 1. Phone cards have random numbers, so they can tie.
 - A missed song or a late shout can still give two winners. The game can't prevent that.

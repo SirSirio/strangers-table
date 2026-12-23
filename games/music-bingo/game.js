@@ -203,7 +203,9 @@ const tieFree = (g, n) => tieCount(prizeTimes(g, n), n) === 0;
 const SEEDS = 2048;
 const SEEDS_TRIED = 400;
 
-// No ties comes first. Then: still none if up to 3 of the last cards stay unused, and prizes for different cards.
+// No ties comes first. Then: still none if up to 3 of the last cards stay unused, and with more than
+// 5 cards, prizes for different cards. The app never says that last part: players should hope for a second prize.
+const SPREAD_FROM = 6;
 function pickSeed(settings, n) {
   let best = null;
   const made = new Set(store.get(KEY_MADE, []));
@@ -214,7 +216,7 @@ function pickSeed(settings, n) {
     if (made.has(codeOf(seeds[i]))) continue;
     const times = prizeTimes(decodeCode(codeOf(seeds[i])), n);
     const ties = tieCount(times, n);
-    let extra = times.length - new Set(times.map((t) => t.indexOf(Math.min(...t)))).size;
+    let extra = n < SPREAD_FROM ? 0 : times.length - new Set(times.map((t) => t.indexOf(Math.min(...t)))).size;
     for (let less = 1; less <= 3 && n - less >= 2; less++) extra += 2 * tieCount(times, n - less);
     if (!best || ties < best.ties || (ties === best.ties && extra < best.extra)) best = { seed: seeds[i], ties, extra };
   }

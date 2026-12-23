@@ -1,6 +1,6 @@
 // Music Bingo: makes games in the real app and plays them song by song, to see that no two printed cards win together.
 // "ties" must be 0 everywhere, "played" must show one winner per prize. Also prints wins spread, waiting time and speed.
-// node bingo-ties.js [games per setting]
+// node bingo-ties.js [games per setting] [sets: 1 int, 2 ita, 3 both]   Run the three sets at the same time to save time.
 const fs = require("fs"), path = require("path"); const t = require("./browser.js"); const GAMES = Number(process.argv[2] || 6);
 const win = {}; new Function("window", fs.readFileSync(path.join(__dirname, "../../games/music-bingo/data.js"), "utf8"))(win);
 const src = fs.readFileSync(path.join(__dirname, "../../games/music-bingo/game.js"), "utf8");
@@ -18,7 +18,7 @@ function play(host, size, prizes, n) {
     if (sets === 2) { await C('input[name="set"][value="2"]'); await C('input[name="set"][value="1"]'); } if (sets === 3) await C('input[name="set"][value="2"]');
     await C(`input[name="len"][value="${len}"]`); if (len !== 3) await C(`input[name="size"][value="${size}"]`); await C(`input[name="prizes"][value="${prizes - 2}"]`); await p.fill("#cards-n", String(n));
     const ms = await p.evaluate(() => { const s = performance.now(); document.querySelector('[data-action="create"]').click(); return performance.now() - s; }); return { ms, host: await p.evaluate(() => JSON.parse(localStorage["st.mb.host.v1"])), note: await p.$eval(".share-meta", (e) => e.lastElementChild.textContent.trim()) }; };
-  for (const sets of [1, 2, 3]) for (const [len, size, prizes] of [[3, 4, 4], [0, 5, 4], [0, 5, 5], [0, 4, 4], [1, 5, 4], [1, 5, 5]]) for (const n of [10, 20, 60]) { if (n === 60 && sets !== 3) continue;
+  for (const sets of process.argv[3] ? [Number(process.argv[3])] : [1, 2, 3]) for (const [len, size, prizes] of [[3, 4, 4], [0, 5, 4], [0, 5, 5], [0, 4, 4], [1, 5, 4], [1, 5, 5]]) for (const n of [3, 5, 6, 10, 20, 60]) { if ([3, 5, 6, 60].includes(n) && sets !== 3) continue;
     let ties = 0, same = 0, wait = 0, ms = 0, fewer = 0, first = 0, end = 0; const codes = new Set();
     for (let i = 0; i < GAMES; i++) { const g = await make({ sets, len, size, prizes, n }); codes.add(g.host.code); const r = play(g.host, size, prizes, n); const tied = r.wins.filter((w) => w.got.length > 1).length; ties += tied; if (tied ? !g.note.includes("can tie") : !g.note.startsWith("No ties")) { bad++; console.log("wrong note", g.note); }
       same += prizes - new Set(r.wins.map((w) => w.got[0])).size; wait = Math.max(wait, r.wait); ms = Math.max(ms, g.ms); first += r.wins[0].song; end += r.wins.at(-1).song; for (const less of [1, 2, 3]) fewer += play(g.host, size, prizes, n - less).wins.some((w) => w.got.length > 1); }
