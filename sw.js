@@ -1,6 +1,6 @@
 // Offline support: everything is cached on first visit so games work without Wi-Fi.
 // Bump VERSION whenever you deploy changes, so phones pick up the new files.
-const VERSION = "st-v10";
+const VERSION = "st-v11";
 
 const FILES = [
   "./",
@@ -25,6 +25,11 @@ const FILES = [
   "games/fake-translation/game.css",
   "games/fake-translation/game.js",
   "games/fake-translation/data.js",
+  "games/odd-word-out/",
+  "games/odd-word-out/index.html",
+  "games/odd-word-out/game.css",
+  "games/odd-word-out/game.js",
+  "games/odd-word-out/words.js",
   "games/rewind/",
   "games/rewind/index.html",
   "games/rewind/game.css",

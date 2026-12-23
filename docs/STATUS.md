@@ -10,6 +10,10 @@ Last updated: 23 December 2026
 - **Rewind** (since 23 December 2026): hear a mystery song, place it in your line by year. Phone game plus printable QR cards. 324 songs.
   - First thing to do: the owner checks a clip on a real phone and scans one printed sheet, before printing and laminating the rest.
 
+## Ready, not live yet
+
+- **Odd Word Out** (branch `claude/compassionate-cannon-7av4wx`): impostor game with a Blank (Mr. White), three difficulty levels. Waiting for the owner to try it and say "publish". Nobody has played it at a real table yet.
+
 ## Coming up
 
 - **New Year's Eve party (31 December 2026).** The owner makes the Music Bingo games on the site and prints them in advance. Nothing is printed yet (23 December). Leaning towards two short games instead of a long one.

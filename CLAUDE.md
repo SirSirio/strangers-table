@@ -10,6 +10,7 @@ Live at https://sirsirio.github.io/strangers-table/ (GitHub Pages, `main` branch
 | `docs/STATUS.md` | What's live, what isn't, open questions, what to do next. **Update it at the end of every session.** |
 | `docs/music-bingo.md` | Music Bingo: rules, game codes, frozen song list, print designs, DJ file, history of choices |
 | `docs/rewind.md` | Rewind (put songs in order by year): rules, clips, QR cards, how the years were checked |
+| `docs/odd-word-out.md` | Odd Word Out (impostor and Mr. White game): rules, how the words were chosen and checked |
 | `docs/testing.md` | How to test without a web server, known traps, the scripts in `tools/` |
 | `README.md` | Public description, how to run, how to add a game |
 
