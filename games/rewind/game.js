@@ -1,0 +1,770 @@
+(() => {
+const { icon } = window.STIcons;
+const { SONGS, SETS, DECADES } = window.RW_DATA;
+
+// Printed cards carry this address in their QR code. If the site ever moves, printed cards stop working.
+const HOME = "https://sirsirio.github.io/strangers-table/games/rewind/";
+const CLIPS = "https://audio-ssl.itunes.apple.com/itunes-assets/";
+const KEY = "st.rw.game.v1";
+const KEY_NAMES = "st.rw.names.v1";
+const GOALS = [5, 8, 10];
+const LIVES = 3;
+const MAX_PLAYERS = 8;
+
+/* ---------- Helpers ---------- */
+
+const store = {
+  get(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  },
+};
+
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const byId = new Map(SONGS.map((s) => [s.id, s]));
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* ---------- State ---------- */
+
+let view = "intro"; // intro | setup | turn | result | end | mystery | code | print | cards
+let game = store.get(KEY, null);
+if (game && (!Array.isArray(game.players) || ![game.song, ...game.players.flatMap((p) => p.line)].every((id) => !id || byId.has(id)))) game = null;
+
+const ui = {
+  mode: "race",
+  names: store.get(KEY_NAMES, []),
+  nameError: "",
+  sets: 3,
+  mask: 15,
+  goal: 8,
+  slot: null,
+  exact: "",
+  mystery: "",
+  shown: false,
+  codeError: "",
+  count: 60,
+  size: "large",
+  sides: "two",
+  look: "color",
+};
+const save = () => store.set(KEY, game);
+
+const poolFor = () => SONGS.filter((s) => ui.sets & (1 << s.set) && ui.mask & (1 << s.decade));
+const player = () => game.players[game.turn];
+const points = (p) => p.line.length + p.stars;
+
+/* ---------- Mystery sound: a 30-second clip, never showing what it is ---------- */
+
+const audio = new Audio();
+audio.preload = "auto";
+let clip = { id: "", state: "idle", retried: false };
+
+const STATUS = {
+  idle: "Tap to hear the mystery song",
+  loading: "Winding the tape",
+  playing: "Listen closely",
+  paused: "Paused",
+  ended: "Tap to hear it again",
+  error: "The clip didn't load. Check your internet and tap to try again.",
+};
+
+function setClip(state) {
+  clip.state = state;
+  const box = document.querySelector(".tape");
+  if (!box) return;
+  box.dataset.state = state;
+  box.querySelector(".tape-status").textContent = STATUS[state];
+  const b = box.querySelector(".play-btn");
+  b.innerHTML = icon(state === "playing" || state === "loading" ? "pause" : "play");
+  b.setAttribute("aria-label", state === "playing" || state === "loading" ? "Pause" : "Play the song");
+}
+
+function loadClip(id) {
+  audio.pause();
+  clip = { id, state: "idle", retried: false };
+  audio.src = CLIPS + byId.get(id).clip;
+  // The lock screen shows this instead of the song's name.
+  if ("mediaSession" in navigator && window.MediaMetadata) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: "Mystery song", artist: "Rewind" });
+  }
+}
+
+function stopClip() {
+  audio.pause();
+  if (clip.state === "playing" || clip.state === "loading") setClip("paused");
+}
+
+async function toggleClip(id) {
+  if (clip.id !== id) loadClip(id);
+  if (clip.state === "playing" || clip.state === "loading") {
+    audio.pause();
+    setClip("paused");
+    return;
+  }
+  if (clip.state === "error") {
+    clip.retried = false;
+    audio.src = CLIPS + byId.get(id).clip;
+  }
+  setClip("loading");
+  try {
+    await audio.play();
+  } catch (err) {
+    if (err?.name === "AbortError") return;
+    if (err?.name === "NotAllowedError") setClip("idle");
+    else clipFailed();
+  }
+}
+
+// Apple moves clips now and then: ask for the current address once before giving up.
+async function clipFailed() {
+  const { id } = clip;
+  if (clip.retried || clip.fixing) {
+    if (!clip.fixing) setClip("error");
+    return;
+  }
+  clip.retried = true;
+  clip.fixing = true;
+  try {
+    for (const country of ["it", "us"]) {
+      const res = await fetch(`https://itunes.apple.com/lookup?id=${byId.get(id).track}&country=${country}`);
+      const url = (await res.json()).results?.[0]?.previewUrl;
+      if (clip.id !== id) return;
+      if (url) {
+        audio.src = url;
+        await audio.play();
+        clip.fixing = false;
+        return;
+      }
+    }
+    throw new Error("no clip");
+  } catch {
+    if (clip.id !== id) return;
+    clip.fixing = false;
+    setClip("error");
+  }
+}
+
+audio.addEventListener("playing", () => setClip("playing"));
+audio.addEventListener("ended", () => setClip("ended"));
+audio.addEventListener("error", () => {
+  if (clip.state !== "idle") clipFailed();
+});
+
+const REEL = `<svg class="reel" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="29" fill="#fffaf0"/><circle cx="30" cy="30" r="20" fill="#16181b"/><g fill="#fffaf0">${[0, 60, 120, 180, 240, 300]
+  .map((a) => `<rect x="27.5" y="10" width="5" height="9" rx="1.5" transform="rotate(${a} 30 30)"/>`)
+  .join("")}</g></svg>`;
+
+function tape(id, label) {
+  if (clip.id !== id) loadClip(id);
+  const on = clip.state === "playing" || clip.state === "loading";
+  return `<div class="tape" data-state="${clip.state}">
+    <div class="tape-label"><b>Rewind</b><span>${esc(label)}</span></div>
+    <div class="tape-window">${REEL}
+      <button class="play-btn" type="button" data-action="play" data-id="${id}" aria-label="${on ? "Pause" : "Play the song"}">${icon(on ? "pause" : "play")}</button>${REEL}</div>
+    <p class="tape-status" role="status">${STATUS[clip.state]}</p>
+  </div>`;
+}
+
+/* ---------- Game rules ---------- */
+
+// A song fits a gap if it isn't older than the one before or newer than the one after. Same year is fine.
+function fits(line, slot, year) {
+  const before = line[slot - 1] && byId.get(line[slot - 1]).year;
+  const after = line[slot] && byId.get(line[slot]).year;
+  return (!before || before <= year) && (!after || year <= after);
+}
+
+function addSorted(line, id) {
+  const y = byId.get(id).year;
+  let i = line.findIndex((x) => byId.get(x).year > y);
+  if (i < 0) i = line.length;
+  line.splice(i, 0, id);
+}
+
+function draw() {
+  if (!game.deck.length) {
+    const used = new Set(game.players.flatMap((p) => p.line));
+    game.deck = shuffle(game.pool.filter((id) => !used.has(id) && id !== game.song));
+  }
+  return game.deck.pop();
+}
+
+function newGame(pool = poolFor().map((s) => s.id)) {
+  const team = ui.mode === "team";
+  const names = team ? ["Your line"] : ui.names;
+  game = { mode: ui.mode, goal: ui.goal, pool, deck: shuffle(pool), players: names.map((name) => ({ name, line: [], stars: 0 })), turn: 0, lives: LIVES, song: "", result: null, winners: [] };
+  game.players.forEach((p) => p.line.push(draw()));
+  game.song = draw();
+  ui.slot = null;
+  ui.exact = "";
+  save();
+}
+
+function lockIn() {
+  const p = player();
+  const song = byId.get(game.song);
+  const right = fits(p.line, ui.slot, song.year);
+  const exact = ui.exact !== "" && Number(ui.exact) === song.year;
+  if (right) addSorted(p.line, song.id);
+  if (exact && right) p.stars++;
+  if (!right && game.mode === "team") game.lives--;
+  game.result = { right, exact: exact && right, guess: ui.exact };
+  save();
+}
+
+// Everyone gets the same number of turns, and a tie means another round.
+function isOver() {
+  if (game.mode === "team") return game.lives <= 0 || points(player()) >= game.goal;
+  if (game.turn !== game.players.length - 1) return false;
+  const best = Math.max(...game.players.map(points));
+  return best >= game.goal && game.players.filter((p) => points(p) === best).length === 1;
+}
+
+function nextTurn() {
+  if (isOver()) {
+    const best = Math.max(...game.players.map(points));
+    game.winners = game.mode === "team" ? [] : game.players.filter((p) => points(p) === best).map((p) => p.name);
+    game.done = true;
+    game.result = null;
+    stopClip();
+    save();
+    go("end");
+    return;
+  }
+  game.turn = (game.turn + 1) % game.players.length;
+  game.song = draw();
+  game.result = null;
+  ui.slot = null;
+  ui.exact = "";
+  stopClip();
+  save();
+  go("turn");
+}
+
+/* ---------- Screens ---------- */
+
+const root = document.getElementById("app");
+const bar = document.getElementById("bar");
+const printRoot = document.getElementById("print");
+
+function renderBar() {
+  const back = (to, label = "Back") => `<button class="icon-btn" data-action="${to}" aria-label="${label}">${icon("arrow-left")}</button>`;
+  const title = (t) => `<span class="bar-title">${t}</span><span></span>`;
+  if (view === "intro") return `<a class="icon-btn" href="../../index.html" aria-label="All games">${icon("house")}</a>${title("Rewind")}`;
+  if (view === "turn" || view === "result") {
+    return `<button class="icon-btn" data-action="go-intro" aria-label="Leave game">${icon("x")}</button>${title(game.mode === "team" ? `Get ${game.goal} in a line` : `First to ${game.goal}`)}`;
+  }
+  return back(view === "print" ? "go-cards" : "go-intro") + title({ setup: "New game", end: "Rewind", mystery: "Mystery song", code: "Mystery song", cards: "Play with cards", print: "Print cards" }[view]);
+}
+
+const chip = (type, name, value, on, action, label) =>
+  `<label class="chip-toggle"><input type="${type}" name="${name}" value="${value}" data-action="${action}" ${on ? "checked" : ""}><span>${label}</span></label>`;
+const seg = (name, items, current, action) =>
+  `<div class="seg-row">${items
+    .map(([v, l]) => `<label class="seg-opt"><input type="radio" name="${name}" value="${v}" data-action="${action}" ${v === current ? "checked" : ""}><span>${l}</span></label>`)
+    .join("")}</div>`;
+
+const songPicker = () => `
+  <fieldset class="speakers">
+    <legend class="label">Which songs?</legend>
+    <div class="chip-row">${SETS.map((l, i) => chip("checkbox", "set", 1 << i, ui.sets & (1 << i), "set", `${l} <small>${SONGS.filter((s) => s.set === i).length}</small>`)).join("")}</div>
+  </fieldset>
+  <fieldset class="speakers">
+    <legend class="label">Which decades?</legend>
+    <div class="chip-row">${DECADES.map((l, i) => chip("checkbox", "mask", 1 << i, ui.mask & (1 << i), "mask", `${l} <small>${SONGS.filter((s) => s.decade === i && ui.sets & (1 << s.set)).length}</small>`)).join("")}</div>
+  </fieldset>`;
+
+function renderIntro() {
+  const live = game && !game.done;
+  return `
+    <h1 class="title">Rewind</h1>
+    <p class="lede">Hear 30 seconds of a hit. Older or newer than the songs you have? Put it in the right place and build the longest line.</p>
+    <ol class="steps">
+      <li><span class="step-icon">${icon("cassette-tape")}</span><div><strong>Listen</strong><p>The phone plays a mystery song and doesn't say what it is.</p></div></li>
+      <li><span class="step-icon">${icon("list-numbers")}</span><div><strong>Place it</strong><p>Before, after or between the songs in your line, by the year it came out.</p></div></li>
+      <li><span class="step-icon">${icon("star")}</span><div><strong>Reveal</strong><p>Right place? Keep the song. Name the exact year for an extra point.</p></div></li>
+    </ol>
+    <div class="actions">
+      ${live ? `<button class="btn btn-primary btn-block" data-action="resume">Back to your game ${icon("arrow-right")}</button>` : ""}
+      <button class="btn ${live ? "btn-ghost" : "btn-primary"} btn-block" data-action="go-setup">${icon("device-mobile")} Play on this phone</button>
+      <button class="btn btn-ghost btn-block" data-action="go-cards">${icon("qr-code")} Play with printed cards</button>
+      <p class="helper center">The clips need internet.</p>
+    </div>`;
+}
+
+function setupNote() {
+  const n = poolFor().length;
+  const need = ui.mode === "team" ? ui.goal + LIVES + 10 : Math.max(30, ui.names.length * (ui.goal + 2));
+  if (!ui.sets) return "Pick at least one kind of song.";
+  if (!ui.mask) return "Pick at least one decade.";
+  if (n < need) return `Only ${plural(n, "song")}, and this game needs about ${need}. Add a decade or play to fewer.`;
+  return "";
+}
+
+function renderSetup() {
+  const note = setupNote();
+  const team = ui.mode === "team";
+  return `
+    <h1>New game</h1>
+    <fieldset class="seg">
+      <legend class="label">How do you want to play?</legend>
+      ${seg("mode", [["race", "Against each other"], ["team", "Together"]], ui.mode, "mode")}
+      <p class="helper">${team ? `One line for everybody. ${LIVES} mistakes and it's over.` : "Everyone builds their own line. Pass the phone around."}</p>
+    </fieldset>
+    ${
+      team
+        ? ""
+        : `<form class="add-form" data-form="name" novalidate>
+      <label class="label" for="name">Players or teams</label>
+      <div class="add-row"><input class="input" id="name" name="name" maxlength="18" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Add a name" ${ui.nameError ? 'aria-invalid="true"' : ""} aria-describedby="name-err">
+      <button class="btn btn-ink add-btn" type="submit">Add</button></div>
+      <p class="field-error" id="name-err" role="alert">${esc(ui.nameError)}</p>
+    </form>
+    ${
+      ui.names.length
+        ? `<ul class="player-list">${ui.names.map((n, i) => `<li><span class="seat">${i + 1}</span><span class="pname">${esc(n)}</span><button class="icon-btn" data-action="remove" data-i="${i}" aria-label="Remove ${esc(n)}">${icon("x")}</button></li>`).join("")}</ul>`
+        : `<p class="helper">Add at least 2.</p>`
+    }`
+    }
+    ${songPicker()}
+    <fieldset class="seg">
+      <legend class="label">Play to</legend>
+      ${seg("goal", GOALS.map((g) => [g, `${g} ${team ? "songs" : "points"}`]), ui.goal, "goal")}
+      <p class="helper">Every song in your line is a point.${team ? "" : ` About ${Math.round((ui.goal * Math.max(2, ui.names.length) * 1.5 * 1.3) / 5) * 5} minutes.`}</p>
+    </fieldset>
+    <p class="field-error" role="alert">${esc(note)}</p>
+    <div class="actions sticky-actions">
+      <button class="btn btn-primary btn-block" data-action="start" ${note || (!team && ui.names.length < 2) ? "disabled" : ""}>Start ${icon("arrow-right")}</button>
+    </div>`;
+}
+
+const songRow = (id, isNew) => {
+  const s = byId.get(id);
+  return `<li class="song ${isNew ? "is-new" : ""}"><span class="year d${s.decade}">${s.year}</span><span><b>${esc(s.title)}</b><small>${esc(s.artist)}</small></span></li>`;
+};
+
+const scoreOf = (p) =>
+  game.mode === "team"
+    ? `<span class="score lives" role="img" aria-label="${plural(game.lives, "life", "lives")} left">${[...Array(LIVES)].map((_, i) => `<span class="${i < game.lives ? "" : "is-lost"}">${icon("heart")}</span>`).join("")}</span>`
+    : `<span class="score">${plural(points(p), "point")}</span>`;
+
+function slotLabel(line, i) {
+  const y = (k) => byId.get(line[k]).year;
+  if (i === 0) return `Before ${y(0)}`;
+  if (i === line.length) return `After ${y(i - 1)}`;
+  return y(i - 1) === y(i) ? `Also ${y(i)}` : `Between ${y(i - 1)} and ${y(i)}`;
+}
+
+function renderTurn() {
+  const p = player();
+  const slot = (i) => `<li><button class="slot" type="button" data-action="slot" data-i="${i}" aria-pressed="${ui.slot === i}">${ui.slot === i ? "Here: " : ""}${slotLabel(p.line, i)}</button></li>`;
+  return `
+    <div class="turn-head"><h1>${game.mode === "team" ? "What year is this?" : `${esc(p.name)}'s turn`}</h1>${scoreOf(p)}</div>
+    ${tape(game.song, "Mystery song")}
+    <div><div class="line-ends"><span>Where does it go?</span><span>Oldest first</span></div></div>
+    <ol class="line">${slot(0)}${p.line.map((id, i) => songRow(id) + slot(i + 1)).join("")}</ol>
+    <label class="exact" for="exact"><span>Know the exact year? <span class="opt">1 extra point</span></span>
+      <input class="input" id="exact" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Year" value="${esc(ui.exact)}"></label>
+    <div class="actions sticky-actions">
+      <button class="btn btn-primary btn-block" data-action="lock" ${ui.slot === null ? "disabled" : ""}>${ui.slot === null ? "Pick a place first" : "Lock it in"}</button>
+      <button class="btn btn-text" data-action="skip">Skip this song</button>
+    </div>`;
+}
+
+function answer(s) {
+  return `<div class="answer d${s.decade}"><div class="big-year">${s.year}</div><h2>${esc(s.title)}</h2><p>${esc(s.artist)}</p>${s.single ? `<p class="note">On the album in ${s.year}, a single in ${s.single}.</p>` : ""}</div>`;
+}
+
+const credit = (s) =>
+  `<p class="credit center">Clip from <a href="https://music.apple.com/it/song/${s.track}" target="_blank" rel="noopener">Apple Music</a>. Whole song on <a href="https://music.youtube.com/search?q=${encodeURIComponent(`${s.title} ${s.artist}`)}" target="_blank" rel="noopener">YouTube Music</a>.</p>`;
+
+function renderResult() {
+  const r = game.result;
+  const p = player();
+  const over = isOver();
+  const next = game.players[(game.turn + 1) % game.players.length];
+  const line = r.right ? (r.exact ? "Exact year! 2 points." : "Right! The song is yours.") : game.mode === "team" ? (game.lives ? `Wrong place. ${plural(game.lives, "life", "lives")} left.` : "Wrong place. That was the last life.") : "Wrong place. The song is gone.";
+  return `
+    <p class="verdict" tabindex="-1" role="status">${icon(r.right ? "check-circle" : "x")} ${line}</p>
+    ${answer(byId.get(game.song))}
+    ${credit(byId.get(game.song))}
+    <div class="turn-head"><h2>${game.mode === "team" ? "Your line" : `${esc(p.name)}'s line`}</h2>${scoreOf(p)}</div>
+    <ol class="line">${p.line.map((id) => songRow(id, id === game.song)).join("")}</ol>
+    <div class="actions sticky-actions"><button class="btn btn-primary btn-block" data-action="next">${over ? "See how it ended" : game.mode === "team" ? "Next song" : `Pass the phone to ${esc(next.name)}`} ${icon("arrow-right")}</button></div>`;
+}
+
+function renderEnd() {
+  const team = game.mode === "team";
+  const p = game.players[0];
+  const won = team && points(p) >= game.goal;
+  const sorted = [...game.players].sort((a, b) => points(b) - points(a));
+  return `
+    <div class="winner"><span class="winner-icon">${icon(team && !won ? "cassette-tape" : "trophy")}</span>
+      <p class="kicker">${team ? (won ? "You made it" : "Out of lives") : "Winner"}</p>
+      <h1>${team ? `${points(p)} points` : esc(game.winners[0])}</h1></div>
+    ${team ? `<h2>Your line</h2><ol class="line">${p.line.map((id) => songRow(id)).join("")}</ol>` : `<ol class="ranking">${sorted.map((x) => `<li><span>${esc(x.name)}</span><span>${plural(points(x), "point")}</span></li>`).join("")}</ol>`}
+    <div class="actions"><button class="btn btn-primary btn-block" data-action="again">Play again ${icon("arrow-right")}</button><button class="btn btn-ghost btn-block" data-action="go-setup">Change the game</button></div>`;
+}
+
+/* ----- With printed cards ----- */
+
+function renderMystery() {
+  const s = byId.get(ui.mystery);
+  return `
+    <h1 class="sr-only">Mystery song</h1>
+    ${tape(s.id, `Card ${s.id}`)}
+    ${ui.shown ? answer(s) + credit(s) : `<p class="hint center" style="margin-inline:auto">Place the card in your line. Then flip it to see if you're right.</p>`}
+    <div class="actions">
+      <button class="btn btn-ghost btn-block" data-action="show">${icon("eye")} ${ui.shown ? "Hide the answer" : "Show the answer here"}</button>
+      <button class="btn btn-text" data-action="go-code">Type another card's code</button>
+      <p class="helper center">Next card: scan its code with your camera.</p>
+    </div>`;
+}
+
+function renderCode() {
+  return `
+    <h1>Play a card</h1>
+    <p class="hint">Scan the code on a card with your camera, or type the 3 characters printed below it.</p>
+    <form class="stack" data-form="code" novalidate>
+      <div class="field"><label class="label" for="code">Card code</label>
+        <input class="input code-input" id="code" name="code" maxlength="3" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7Q" aria-describedby="code-err" ${ui.codeError ? 'aria-invalid="true"' : ""}>
+        <p class="field-error" id="code-err" role="alert">${esc(ui.codeError)}</p></div>
+      <div class="actions"><button class="btn btn-primary btn-block" type="submit">Get the song ${icon("arrow-right")}</button></div>
+    </form>`;
+}
+
+function renderCards() {
+  return `
+    <h1>Play with cards</h1>
+    <p class="hint">Print the cards once and keep them. You need one phone to play the songs.</p>
+    <h2>How to play</h2>
+    <ol class="rules">
+      <li>Everyone takes one card and puts it year side up. That's the start of your line.</li>
+      <li>On your turn, take a card from the pile without turning it over. Scan it and listen.</li>
+      <li>Put it in your line where you think it belongs, oldest to newest.</li>
+      <li>Flip it. Right place: keep it. Wrong place: put it away.</li>
+      <li>Said the exact year out loud before flipping? Take an extra card as a point.</li>
+      <li>First to 8 cards wins. Finish the round, so everyone gets the same number of turns.</li>
+    </ol>
+    <div class="actions">
+      <button class="btn btn-primary btn-block" data-action="go-print">${icon("printer")} Print the cards</button>
+      <button class="btn btn-ghost btn-block" data-action="go-code">${icon("play")} Type a card's code</button>
+    </div>`;
+}
+
+/* ---------- Printing ---------- */
+
+const SIZES = {
+  large: { mm: 62, cols: 3, rows: 4 },
+  small: { mm: 47, cols: 4, rows: 6 },
+};
+const COUNTS = [60, 120, 0]; // 0 = every song in the pool
+
+// A spread over the years, always the same for the same choices, so you can print a missing sheet again.
+function printPick() {
+  const byYear = new Map();
+  for (const s of [...poolFor()].sort((a, b) => (a.id < b.id ? -1 : 1))) byYear.set(s.year, [...(byYear.get(s.year) || []), s]);
+  const years = [...byYear.keys()].sort();
+  const total = poolFor().length;
+  const want = ui.count ? Math.min(ui.count, total) : total;
+  const out = [];
+  for (let round = 0; out.length < want; round++) for (const y of years) if (byYear.get(y)[round] && out.length < want) out.push(byYear.get(y)[round]);
+  return out.sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+const qrCache = new Map();
+function qr(id) {
+  if (!qrCache.has(id)) {
+    const code = window.qrcode(0, "M");
+    code.addData(`${HOME}#${id}`);
+    code.make();
+    const n = code.getModuleCount();
+    let d = "";
+    for (let r = 0; r < n; r++)
+      for (let c = 0; c < n; c++)
+        if (code.isDark(r, c) && (c === 0 || !code.isDark(r, c - 1))) {
+          let w = 1;
+          while (c + w < n && code.isDark(r, c + w)) w++;
+          d += `M${c + 3} ${r + 3}h${w}v1h-${w}z`;
+        }
+    qrCache.set(id, `<svg class="rc-qr" viewBox="0 0 ${n + 6} ${n + 6}" shape-rendering="crispEdges" aria-hidden="true"><path d="${d}" fill="#000"/></svg>`);
+  }
+  return qrCache.get(id);
+}
+
+const front = (s, style = "") =>
+  `<div class="rc rc-front" style="${style}"><div class="rc-in"><div class="rc-name">Rewind</div><div class="rc-mid">${REEL}${qr(s.id)}${REEL}</div><div class="rc-foot"><span>Scan and listen</span><b>${s.id}</b></div></div></div>`;
+const back = (s, style = "") =>
+  `<div class="rc rc-back" style="${style}"><div class="rc-in ${ui.look === "color" ? `d${s.decade}` : ""}"><div class="rc-artist"><span>${esc(s.artist)}</span></div><div class="rc-year">${s.year}</div><div class="rc-title"><span>${esc(s.title)}</span></div><div class="rc-id">${s.id}</div></div></div>`;
+
+function sheets(songs) {
+  const { mm, cols, rows } = SIZES[ui.size];
+  const x0 = (210 - cols * mm) / 2;
+  const at = (c, r, y0, extra = "") => `--s:${mm}mm;left:${x0 + c * mm}mm;top:${y0 + r * mm}mm;${extra}`;
+  const out = [];
+  if (ui.sides === "two") {
+    const y0 = (296 - rows * mm) / 2;
+    for (let i = 0; i < songs.length; i += cols * rows) {
+      const page = songs.slice(i, i + cols * rows);
+      out.push(page.map((s, k) => front(s, at(k % cols, Math.floor(k / cols), y0))).join(""));
+      // Mirrored left to right, so each answer lands behind its own code when flipped on the long edge.
+      out.push(page.map((s, k) => back(s, at(cols - 1 - (k % cols), Math.floor(k / cols), y0))).join(""));
+    }
+  } else {
+    // Front above back: fold along the dotted line, then laminate.
+    const pairs = Math.floor(rows / 2);
+    const y0 = (296 - pairs * 2 * mm) / 2;
+    for (let i = 0; i < songs.length; i += cols * pairs) {
+      const page = songs.slice(i, i + cols * pairs);
+      out.push(
+        page.map((s, k) => {
+            const c = k % cols, r = Math.floor(k / cols) * 2;
+            return front(s, at(c, r, y0, "transform:rotate(180deg)")) + back(s, at(c, r + 1, y0));
+          }).join("") +
+          [...Array(pairs)].map((_, p) => `<div class="fold" style="left:${x0}mm;width:${cols * mm}mm;top:${y0 + (p * 2 + 1) * mm}mm"></div>`).join("")
+      );
+    }
+  }
+  return out.map((s) => `<div class="sheet ${ui.look === "mono" ? "mono" : ""}">${s}</div>`);
+}
+
+const paper = (n) => {
+  const { cols, rows } = SIZES[ui.size];
+  return Math.ceil(n / (ui.sides === "two" ? cols * rows : cols * Math.floor(rows / 2)));
+};
+
+function renderPrint() {
+  const total = poolFor().length;
+  const n = ui.count ? Math.min(ui.count, total) : total;
+  const sample = SONGS.find((s) => s.title === "Billie Jean") || SONGS[0];
+  return `
+    <h1>Print the cards</h1>
+    <p class="hint">The code is on the front, the year on the back. Printing shows the answers, so don't read along!</p>
+    ${songPicker()}
+    <fieldset class="seg"><legend class="label">How many cards?</legend>
+      ${seg("count", COUNTS.map((c) => [c, c ? String(c) : `All ${total}`]), ui.count, "count")}
+      <p class="helper">60 is enough for up to 5 people. Smaller sets are spread evenly over the years.</p></fieldset>
+    <fieldset class="seg"><legend class="label">Card size</legend>
+      ${seg("size", [["large", "6 cm, 12 a page"], ["small", "4.7 cm, 24 a page"]], ui.size, "size")}</fieldset>
+    <fieldset class="seg"><legend class="label">Printer</legend>
+      ${seg("sides", [["two", "Prints both sides"], ["fold", "One side only"]], ui.sides, "sides")}
+      <p class="helper">${ui.sides === "two" ? 'In the print window, choose "Two-sided, flip on long edge". Try one sheet first.' : "Code and answer print next to each other. Fold each pair on the dotted line, then laminate."}</p></fieldset>
+    <fieldset class="seg"><legend class="label">Look</legend>
+      ${seg("look", [["color", "Colour"], ["mono", "Black & white"]], ui.look, "look")}</fieldset>
+    <div class="rc-preview ${ui.look === "mono" ? "mono" : ""}" aria-hidden="true">${front(sample)}${back(sample)}</div>
+    <p class="helper"><b>Laminating:</b> cut the cards out first, lay them in the pouch with a finger's gap between them, laminate, then cut again and leave 3 mm of plastic all round.</p>
+    <div class="actions"><button class="btn btn-primary btn-block" data-action="print" ${n ? "" : "disabled"}>${icon("printer")} Print ${plural(n, "card")} on ${plural(paper(n), "sheet")}</button></div>`;
+}
+
+function fitCards(scope) {
+  for (const box of scope.querySelectorAll(".rc-title, .rc-artist")) {
+    box.style.fontSize = "";
+    const text = box.firstElementChild;
+    let size = parseFloat(getComputedStyle(box).fontSize);
+    const min = size * 0.55;
+    while (size > min && (text.offsetHeight > box.clientHeight || text.offsetWidth > box.clientWidth || text.scrollWidth > box.clientWidth)) {
+      size -= 0.4;
+      box.style.fontSize = `${size}px`;
+    }
+  }
+}
+
+async function printCards() {
+  printRoot.innerHTML = sheets(printPick()).join("");
+  if (document.fonts) {
+    await Promise.all(["750 12px Bricolage", "800 12px Bricolage", "650 12px Figtree"].map((f) => document.fonts.load(f).catch(() => {})));
+    await document.fonts.ready;
+  }
+  fitCards(printRoot);
+  window.print();
+}
+
+/* ---------- Rendering ---------- */
+
+const screens = { intro: renderIntro, setup: renderSetup, turn: renderTurn, result: renderResult, end: renderEnd, mystery: renderMystery, code: renderCode, cards: renderCards, print: renderPrint };
+
+function render({ focus, keepScroll } = {}) {
+  bar.innerHTML = renderBar();
+  root.innerHTML = `<div class="screen" data-screen="${view}">${screens[view]()}</div>`;
+  if (keepScroll) root.firstElementChild.style.animation = "none";
+  const target = (focus && root.querySelector(focus)) || (!keepScroll && root.querySelector("h1, .verdict"));
+  if (target) {
+    if (/^(H1|P)$/.test(target.tagName)) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  }
+  if (!keepScroll) window.scrollTo(0, 0);
+  if (view === "print") fitCards(root);
+}
+
+function go(v, opts) {
+  if (!["turn", "result", "mystery"].includes(v)) stopClip();
+  view = v;
+  render(opts);
+}
+
+const dialog = document.getElementById("confirm");
+function confirmBox({ title, body, ok }) {
+  return new Promise((resolve) => {
+    if (!dialog?.showModal) return resolve(window.confirm(`${title}\n\n${body}`));
+    dialog.querySelector("[data-title]").textContent = title;
+    dialog.querySelector("[data-body]").textContent = body;
+    dialog.querySelector("[data-ok]").textContent = ok;
+    dialog.querySelector("[data-cancel]").textContent = "Cancel";
+    dialog.returnValue = "";
+    dialog.showModal();
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "ok"), { once: true });
+  });
+}
+
+const pick = (key, num) => (el) => {
+  ui[key] = num ? Number(el.value) : el.value;
+  render({ focus: `input[name="${el.name}"][value="${el.value}"]`, keepScroll: true });
+};
+const flip = (key) => (el) => {
+  ui[key] ^= Number(el.value);
+  render({ focus: `input[name="${el.name}"][value="${el.value}"]`, keepScroll: true });
+};
+
+const actions = {
+  "go-intro": () => go("intro"),
+  "go-setup": () => go("setup"),
+  "go-cards": () => go("cards"),
+  "go-print": () => go("print"),
+  "go-code": () => {
+    ui.codeError = "";
+    go("code", { focus: "#code" });
+  },
+  resume: () => go(game.result ? "result" : "turn"),
+  play: (el) => toggleClip(el.dataset.id),
+  mode: pick("mode"),
+  goal: pick("goal", true),
+  count: pick("count", true),
+  size: pick("size"),
+  sides: pick("sides"),
+  look: pick("look"),
+  set: flip("sets"),
+  mask: flip("mask"),
+  remove: (el) => {
+    ui.names.splice(Number(el.dataset.i), 1);
+    store.set(KEY_NAMES, ui.names);
+    render({ focus: "#name", keepScroll: true });
+  },
+  start: async () => {
+    if (setupNote() || (ui.mode === "race" && ui.names.length < 2)) return;
+    if (game && !game.done && !(await confirmBox({ title: "Start a new game?", body: "The game you're in the middle of will be gone.", ok: "Start new game" }))) return;
+    newGame();
+    go("turn");
+  },
+  again: () => {
+    ui.mode = game.mode;
+    ui.goal = game.goal;
+    if (game.mode === "race") ui.names = game.players.map((p) => p.name);
+    newGame(game.pool);
+    go("turn");
+  },
+  slot: (el) => {
+    ui.slot = Number(el.dataset.i);
+    render({ focus: `[data-action="slot"][data-i="${ui.slot}"]`, keepScroll: true });
+  },
+  lock: () => {
+    if (ui.slot === null || game.result) return;
+    lockIn();
+    if (navigator.vibrate) navigator.vibrate(game.result.right ? [30, 50, 30] : 120);
+    go("result", { focus: ".verdict" });
+  },
+  skip: () => {
+    game.deck.unshift(game.song);
+    game.song = draw();
+    ui.slot = null;
+    ui.exact = "";
+    stopClip();
+    save();
+    render();
+  },
+  next: () => nextTurn(),
+  show: () => {
+    ui.shown = !ui.shown;
+    render({ keepScroll: true, focus: '[data-action="show"]' });
+  },
+  print: () => printCards(),
+};
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el || el.disabled || el.matches("input")) return;
+  e.preventDefault();
+  actions[el.dataset.action]?.(el);
+});
+root.addEventListener("change", (e) => {
+  if (e.target.matches("input[data-action]")) actions[e.target.dataset.action]?.(e.target);
+});
+root.addEventListener("input", (e) => {
+  if (e.target.id === "exact") {
+    e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4);
+    ui.exact = e.target.value;
+  }
+  if (e.target.id === "code") e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+});
+root.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const form = e.target;
+  if (form.dataset.form === "name") {
+    const name = form.name.value.replace(/\s+/g, " ").trim();
+    ui.nameError = "";
+    if (!name) ui.nameError = "Type a name first.";
+    else if (ui.names.some((n) => n.toLowerCase() === name.toLowerCase())) ui.nameError = `${name} is already playing.`;
+    else if (ui.names.length >= MAX_PLAYERS) ui.nameError = `${MAX_PLAYERS} is the most. Make teams instead.`;
+    else {
+      ui.names.push(name);
+      store.set(KEY_NAMES, ui.names);
+    }
+    render({ focus: "#name", keepScroll: true });
+  }
+  if (form.dataset.form === "code") openCard(form.code.value);
+});
+
+/* ---------- Scanned cards: …/rewind/#K7Q ---------- */
+
+function openCard(raw) {
+  const id = String(raw).toUpperCase().trim();
+  if (!byId.has(id)) {
+    ui.codeError = "No card has that code. It's 3 characters, printed next to \"Scan and listen\".";
+    go("code", { focus: "#code" });
+    return;
+  }
+  ui.mystery = id;
+  ui.shown = false;
+  if (location.hash.slice(1) !== id) history.replaceState(null, "", `#${id}`);
+  go("mystery");
+}
+const fromHash = () => {
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (id) openCard(id);
+  return Boolean(id);
+};
+window.addEventListener("hashchange", fromHash);
+if (document.fonts) document.fonts.ready.then(() => view === "print" && fitCards(root));
+
+if (!fromHash()) render();
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("../../sw.js").catch(() => {});
+})();

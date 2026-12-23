@@ -8,13 +8,14 @@ Party games for any table: friends, strangers, or both. One phone, works offline
 
 - **Fake Translation** (3 to 12 players). Someone shares a real word from their language, everyone else secretly writes a fake meaning, and the table tries to find the real one.
 - **Music Bingo** (2 to 60 players). One phone plays DJ with 328 hits from the 80s to the 2010s: 263 international and 65 Italian. Players join on their own phones with a 5-letter code, or play on printed cards. Games last 30, 45 or 60 songs, with 2 to 5 prizes. Printed cards come in festive designs (Christmas jumper, candy cane, pandoro) or plain.
+- **Rewind** (2 to 8 players or teams). Hear 30 seconds of a mystery hit and place it in your line of songs by the year it came out. Pass one phone around, or print cards with a QR code on the front and the answer on the back. The clips come from Apple Music, so this one needs internet.
 - More coming: The Odd Artist, Somewhere Between, Find Someone Who.
 
 ## How it works
 
 - Plain HTML, CSS and JavaScript. No build step, no backend, no accounts.
 - One phone is passed around the table. Nothing leaves the phone: games and collected words are kept in `localStorage`.
-- A service worker (`sw.js`) caches everything on the first visit, so the games keep working without Wi-Fi. Add it to your home screen to open it like an app.
+- A service worker (`sw.js`) caches everything on the first visit, so the games keep working without Wi-Fi (Rewind needs internet for its clips). Add it to your home screen to open it like an app.
 
 ## Run it locally
 
@@ -40,4 +41,4 @@ When you change any file, bump `VERSION` in `sw.js` so phones that already cache
 
 ## Credits
 
-Icons by [Phosphor](https://phosphoricons.com) (MIT). Fonts: Bricolage Grotesque and Figtree (SIL Open Font License).
+Icons by [Phosphor](https://phosphoricons.com) (MIT). Fonts: Bricolage Grotesque, Figtree and Berkshire Swash (SIL Open Font License). QR codes by [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).
