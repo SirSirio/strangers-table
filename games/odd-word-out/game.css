@@ -83,7 +83,7 @@ body[data-tone="default"] .bar {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .screen {
+  .screen:not(.is-still) {
     animation: screen-in 360ms var(--ease-out);
   }
 }

@@ -251,7 +251,7 @@ const SCREENS = { pass: renderPass, word: renderWord, clues: renderClues, forgot
 function render({ focus } = {}) {
   document.body.dataset.tone = view === "game" && game.phase.startsWith("pass") ? "accent" : "default";
   bar.innerHTML = renderBar();
-  root.innerHTML = `<div class="screen" data-screen="${view === "game" ? game.phase : view}">${view === "intro" ? renderIntro() : view === "setup" ? renderSetup() : SCREENS[game.phase]()}</div>`;
+  root.innerHTML = `<div class="screen ${focus ? "is-still" : ""}" data-screen="${view === "game" ? game.phase : view}">${view === "intro" ? renderIntro() : view === "setup" ? renderSetup() : SCREENS[game.phase]()}</div>`;
   fitCards();
   keepAwake(view === "game");
   const target = (focus && root.querySelector(focus)) || root.querySelector("h1");
