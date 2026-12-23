@@ -7,13 +7,8 @@ Last updated: 23 December 2026
 - **Home page** with a **Share** button: big QR code, share sheet, copy link. Works offline.
 - **Fake Translation**
 - **Music Bingo**: 328 songs, song list version 5, 5-character codes, printed cards in festive designs, spoiler-free "Save playlist"
-
-## Finished, not live yet
-
-- **Rewind**: hear a mystery song, place it in your line by year. Phone game plus printable QR cards. 324 songs.
-  - On branch `claude/music-bingo-pop-songs-a11hqb`, tested, waiting for the owner to say "publish".
-  - The QR codes on its cards only work once it's live, so publish before printing.
-  - After publishing, fill in this file and check one clip on a real phone.
+- **Rewind** (since 23 December 2026): hear a mystery song, place it in your line by year. Phone game plus printable QR cards. 324 songs.
+  - First thing to do: the owner checks a clip on a real phone and scans one printed sheet, before printing and laminating the rest.
 
 ## Coming up
 
