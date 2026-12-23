@@ -1,6 +1,6 @@
 // Offline support: everything is cached on first visit so games work without Wi-Fi.
 // Bump VERSION whenever you deploy changes, so phones pick up the new files.
-const VERSION = "st-v6";
+const VERSION = "st-v7";
 
 const FILES = [
   "./",
@@ -15,6 +15,7 @@ const FILES = [
   "assets/fonts/bricolage-vietnamese.woff2",
   "assets/fonts/figtree-latin.woff2",
   "assets/fonts/figtree-latin-ext.woff2",
+  "assets/fonts/berkshire-swash-latin.woff2",
   "assets/img/favicon.svg",
   "assets/img/icon-192.png",
   "assets/img/icon-512.png",
@@ -28,6 +29,7 @@ const FILES = [
   "games/music-bingo/game.css",
   "games/music-bingo/game.js",
   "games/music-bingo/data.js",
+  "games/music-bingo/festive.js",
 ];
 
 self.addEventListener("install", (event) => {

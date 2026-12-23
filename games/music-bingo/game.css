@@ -1653,102 +1653,11 @@ button.cell:active {
   background: #fff;
 }
 
-/* Holiday: a navy strip with a pandoro, gold-edged squares, icing sugar falling like snow. */
-.pc-color.pal-pandoro {
-  --panel: #14234a;
-  --no-ink: #14234a;
-  --bullet-bg: #f0b84e;
-  --bullet-ink: #14234a;
-  --tile-line: #e3b45a;
-  --free: #f0b84e;
-  --free-ink: #14234a;
-}
-
-.pal-pandoro .pc-side {
-  gap: 3.5mm;
-}
-
-.pal-pandoro .pc-brand {
-  margin: 0;
-}
-
-.pal-pandoro .pc-tag {
-  margin: 0;
-  max-width: none;
-  color: #f0b84e;
-}
-
-.hd-row {
-  display: flex;
-  gap: 2.5mm;
-}
-
-.hd-row .pc-no {
-  flex: 1;
-  padding: 2mm 3.5mm;
-}
-
-.hd-row .pc-no b {
-  font-size: 30pt;
-}
-
-.hd-code {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1mm;
-  padding: 0 1mm;
-}
-
-.hd-code small {
-  font-size: 6.5pt;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0.8;
-}
-
-.hd-code b {
-  font-family: var(--font-display);
-  font-size: 13pt;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.hd-scene {
-  display: grid;
-  flex: 1;
-  place-items: end center;
-  min-height: 0;
-  padding-bottom: 1mm;
-  border-radius: 3mm;
-}
-
-.hd-scene .pandoro {
-  width: auto;
-  height: 100%;
-  max-height: 52mm;
-}
-
-.pal-pandoro .pc-how {
-  margin: 0;
-}
-
 /* The empty space between the details and the rules. */
 .pc-fill {
   flex: 1;
   min-height: 0;
   margin: -1mm 0;
-}
-
-.pc-tag {
-  margin: 0 0 -2mm;
-  font-size: 6.5pt;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  max-width: 30mm;
-  line-height: 1.25;
 }
 
 .pc-mono {
@@ -1822,190 +1731,289 @@ button.cell:active {
   color: var(--free-ink);
 }
 
-/* Pandoro card: one per A4. The pandoro is an SVG on the page; the songs sit on top of it. */
+/* Festive cards: the artwork is one SVG, the texts are placed on top (see festive.js). */
 
-.pd {
+@font-face {
+  font-family: "Berkshire";
+  src: url("../../assets/fonts/berkshire-swash-latin.woff2") format("woff2");
+  font-display: swap;
+}
+
+.fx {
+  --fx-ink: #1b1613;
+  --fx-pop: #a81d2b;
   position: relative;
-  width: 210mm;
-  height: 296mm;
   overflow: hidden;
-  background-color: #fff;
-  background-position: 0 30mm;
-  background-size: 100% 225mm;
-  background-repeat: no-repeat;
-  color: #2b1d0e;
+  background: #fff;
+  color: var(--fx-ink);
   font-family: var(--font-body);
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 
-.pd-art {
+.fx-mono {
+  --fx-ink: #000;
+  --fx-pop: #000;
+}
+
+.fx p {
+  margin: 0;
+}
+
+.fx-art {
   position: absolute;
   inset: 0;
-  width: 210mm;
-  height: 297mm;
+  width: 100%;
+  height: 100%;
 }
 
-.pd-head {
+.fx .pc-c {
   position: absolute;
-  top: 12mm;
-  left: 14mm;
-  right: 14mm;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.pd-tag {
-  margin: 0 0 1mm;
-  font-size: 8pt;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #b07a1c;
-}
-
-.pd-brand {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 30pt;
-  font-weight: 800;
-  line-height: 0.9;
-  letter-spacing: -0.04em;
-  color: #14234a;
-}
-
-.pd-no {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 30mm;
-  padding: 2mm 5mm 2.5mm;
-  border-radius: 3mm;
-  background: #14234a;
-  color: #fff;
-}
-
-.pd-no small {
-  font-size: 7pt;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.85;
-}
-
-.pd-no b {
-  font-family: var(--font-display);
-  font-size: 30pt;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.pd .pc-c {
-  position: absolute;
-  padding: 1mm 0.6mm;
+  padding: 1mm;
   border: 0;
   border-radius: 0;
   background: none;
 }
 
-.pd .pc-t {
-  font-size: 11pt;
+.fx .pc-t {
+  font-size: 10.5pt;
 }
 
-.pd .pc-a {
-  font-size: 7.6pt;
-  color: #5a4320;
+.fx.g4 .pc-t {
+  font-size: 12.5pt;
 }
 
-.pd .pd-r0 .pc-t {
-  font-size: 10pt;
+.fx .pc-a {
+  font-size: 7.2pt;
+  color: var(--fx-ink);
 }
 
-.pd.g4 .pc-t {
-  font-size: 13pt;
+.fx.g4 .pc-a {
+  font-size: 8.4pt;
 }
 
-.pd.g4 .pc-a {
-  font-size: 8.5pt;
+.fx .pc-free {
+  color: #fff;
 }
 
-.pd .pc-free {
-  color: #b07a1c;
-}
-
-.pd-foot {
+.fx-brand,
+.fx-tag,
+.fx-no,
+.fx-code,
+.fx-how {
   position: absolute;
-  left: 14mm;
-  right: 14mm;
-  bottom: 11mm;
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 8mm;
-  align-items: end;
 }
 
-.pd-foot .pc-how {
+.fx-brand {
+  font-family: "Berkshire", var(--font-display);
+  line-height: 0.92;
+  color: var(--fx-pop);
+}
+
+.fx-tag {
+  font-size: 8.5pt;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.fx-no {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.fx-no small,
+.fx-code small {
+  font-size: 7.5pt;
+  font-weight: 700;
+}
+
+.fx-no b {
+  font-family: var(--font-display);
+  font-size: 29pt;
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.03em;
+  color: var(--fx-pop);
+}
+
+.fx-code b {
+  font-family: var(--font-display);
+  font-size: 13pt;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.fx .fx-how {
   margin: 0;
+  font-size: 7.5pt;
+  font-weight: 550;
+}
+
+.fx .fx-how li::before {
+  background: var(--fx-pop);
+  color: #fff;
+}
+
+/* Jumper: the title is knitted in, so only the label carries text. */
+.fx-jumper .fx-brand,
+.fx-jumper .fx-tag {
+  display: none;
+}
+
+.fx-jumper .fx-no {
+  left: 15mm;
+  top: 86mm;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 2mm;
+}
+
+.fx-jumper .fx-code {
+  right: 141mm;
+  top: 89.4mm;
+}
+
+.fx-jumper .fx-how {
+  left: 15mm;
+  top: 102mm;
+  width: 56mm;
+  gap: 1.8mm;
+  font-size: 7.9pt;
+}
+
+/* Candy cane */
+.fx-candy .fx-brand {
+  left: 34mm;
+  top: 18mm;
+  font-size: 29pt;
+  width: 46mm;
+}
+
+.fx-candy .fx-tag {
+  left: 34.5mm;
+  top: 39.5mm;
+  color: #1f5a41;
+}
+
+.fx-candy.fx-mono .fx-tag {
+  color: #000;
+}
+
+.fx-candy .fx-no {
+  left: 18mm;
+  top: 50mm;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 2mm;
+}
+
+.fx-candy .fx-code {
+  left: 47mm;
+  top: 53.4mm;
+}
+
+.fx-candy .fx-how {
+  left: 25mm;
+  top: 111.5mm;
+  width: 54mm;
+}
+
+/* Baubles */
+.fx-baubles .fx-brand,
+.fx-pandoro .fx-brand {
+  left: 14mm;
+  top: 14mm;
+  font-size: 42pt;
+}
+
+.fx-baubles .fx-tag {
+  left: 15mm;
+  top: 31.5mm;
+  font-size: 11pt;
+  color: #1f5a41;
+}
+
+.fx-baubles .fx-no {
+  left: 161mm;
+  top: 22mm;
+  width: 34mm;
+  height: 22mm;
+}
+
+.fx-baubles .fx-how {
+  left: 14mm;
+  bottom: 9mm;
+  width: 120mm;
   font-size: 8.5pt;
 }
 
-.pd-foot .pc-how li {
-  padding-left: 5.5mm;
+.fx-baubles .fx-code {
+  right: 14mm;
+  bottom: 9mm;
 }
 
-.pd-foot .pc-how li::before {
-  background: #14234a;
-  color: #fff;
+.fx-baubles .fx-code b,
+.fx-pandoro .fx-code b {
+  font-size: 17pt;
 }
 
-.pd-meta {
-  display: grid;
-  gap: 1.5mm;
-  margin: 0;
-  font-size: 8pt;
-  text-align: right;
-}
-
-.pd-meta dt {
-  font-size: 6.5pt;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #b07a1c;
-}
-
-.pd-meta dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-.pd-meta div:first-child dd {
-  font-family: var(--font-display);
-  font-size: 14pt;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
-
-/* Black and white pandoro: outlines only, black number box and free square. */
-.pd-mono,
-.pd-mono .pd-brand,
-.pd-mono .pd-tag,
-.pd-mono .pd-meta dt {
+.fx-baubles.fx-mono .fx-tag {
   color: #000;
 }
 
-.pd-mono .pc-a {
+/* Pandoro */
+.fx-pandoro .fx-brand {
+  left: 45mm;
+  top: 27mm;
+  color: #fff6e6;
+}
+
+.fx-pandoro .fx-tag {
+  left: 46mm;
+  top: 45mm;
+  font-size: 11pt;
+  color: #f6d180;
+}
+
+.fx-pandoro .fx-no {
+  left: 156mm;
+  top: 28mm;
+  width: 34mm;
+  height: 22mm;
+}
+
+.fx-pandoro .fx-how {
+  left: 14mm;
+  bottom: 12mm;
+  width: 120mm;
+  font-size: 8.5pt;
+}
+
+.fx-pandoro .fx-code {
+  right: 14mm;
+  bottom: 12mm;
+}
+
+.fx-pandoro .pc-free {
+  color: #a81d2b;
+}
+
+.fx-pandoro.fx-mono .fx-brand,
+.fx-pandoro.fx-mono .fx-tag {
   color: #000;
 }
 
-.pd-mono .pd-no,
-.pd-mono .pd-foot .pc-how li::before {
-  background: #000;
+.fx-pandoro.fx-mono .pc-free {
+  color: #fff;
 }
 
-.pd-mono .pc-free {
-  color: #fff;
+/* Titles are measured to fit; a running transition would make the measurement wrong. */
+.print-root *,
+.pc-preview * {
+  transition: none !important;
 }
 
 /* Sheets: only exist while printing */
@@ -2020,6 +2028,7 @@ button.cell:active {
 
 .pcut {
   position: relative;
+  z-index: 1;
   height: 0;
   border-top: 0.3mm dashed #9a9ea6;
 }

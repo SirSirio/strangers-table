@@ -1,6 +1,7 @@
 (() => {
 const { icon } = window.STIcons;
 const { DATA_VERSION, DECADES, SETS, SONGS } = window.MB_DATA;
+const FESTIVE = window.MB_FESTIVE;
 
 const KEY_HOST = "st.mb.host.v1";
 const KEY_CARD = "st.mb.card.v1";
@@ -234,7 +235,7 @@ const ui = {
   printCount: 10,
   printStyle: store.get("st.mb.pstyle.v1", "color") === "mono" ? "mono" : "color",
   printPalette: store.get("st.mb.palette.v1", "navy"),
-  printLayout: store.get("st.mb.playout.v1", "a5"),
+  printDesign: store.get("st.mb.design.v1", "jumper"),
   shareNote: "",
   cardWins: 0,
 };
@@ -557,7 +558,7 @@ function renderShare() {
         <li>${icon("ticket")} ${g.size} × ${g.size} cards, ${host.order.length} songs</li>
         <li>${icon("trophy")} ${esc(prizeSteps(g))}</li>
       </ul>
-      <p class="share-note">Each phone gets its own card with a number. Write down a winner's number when they shout Bingo, you check it here. "Save playlist" downloads this game's songs, in order, as a file that works offline.</p>
+      <p class="share-note">Each phone gets its own card with a number. Write down a winner's number when they shout Bingo, you check it here. "Save playlist" downloads the game as a file that works offline. It shows one song at a time, so you can play too.</p>
     </div>
     <div class="actions">
       <button class="btn btn-ink btn-block" data-action="go-call">${host.pos ? "Back to the music" : "Start the music"} ${icon("arrow-right")}</button>
@@ -749,16 +750,16 @@ function renderEnd() {
 
 /* ----- Printed cards ----- */
 
-// Two layouts: two landscape A5 cards per A4 sheet (cut or fold), or one card per A4 shaped like a pandoro.
-const PRINT_LAYOUTS = [
-  { id: "a5", label: "2 per page", hint: "Two cards on each A4 sheet: cut or fold along the dotted line." },
-  { id: "pandoro", label: "Pandoro", hint: "One big card per A4 sheet, the songs stacked like a pandoro, with sugar falling like snow." },
+// The festive designs live in festive.js; "classic" is the plain one with a choice of colours.
+const PRINT_DESIGNS = [
+  ...FESTIVE.DESIGNS,
+  { id: "classic", label: "Classic", per: 2, dots: ["#16264a", "#f2c14e"], hint: "Plain and clean, for any time of year. Two cards per A4 sheet." },
 ];
 const PRINT_STYLES = [
   { id: "color", label: "Colour", hint: "For a colour printer." },
   { id: "mono", label: "Black & white", hint: "Crisp black on white. Prints sharp on any printer." },
 ];
-// One colour each, on white squares. "Pandoro" is the holiday one.
+// Classic colours: one each, on white squares.
 const PALETTES = [
   { id: "navy", label: "Navy", dots: ["#16264a", "#f2c14e"] },
   { id: "ink", label: "Ink & yellow", dots: ["#16181b", "#ffc928"] },
@@ -766,38 +767,9 @@ const PALETTES = [
   { id: "coral", label: "Coral", dots: ["#ff5a36", "#16181b"] },
   { id: "tint", label: "Soft coral", dots: ["#ff5a36", "#ffe7de"] },
   { id: "chess", label: "Cream", dots: ["#2a2d33", "#f4ead7"] },
-  { id: "pandoro", label: "Pandoro", dots: ["#14234a", "#f0b84e", "#fff"] },
 ];
 const STAR = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.4 1.3 6.4L12 17l-5.6 3.2 1.3-6.4-4.8-4.4 6.4-.7z" fill="currentColor"/></svg>`;
 const SCISSORS = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 18M8.6 16.4 20 6"/></svg>`;
-
-// Falling sugar: dots at fixed spots, the same on every card.
-function snow(color, count, seed, maxMm = 0.55) {
-  const rand = seeded(seed);
-  return [...Array(count)]
-    .map(() => {
-      const r = (0.2 + rand() * maxMm).toFixed(2);
-      return `radial-gradient(circle at ${(rand() * 100).toFixed(1)}% ${(rand() * 100).toFixed(1)}%, ${color} 0 ${r}mm, transparent ${(+r + 0.12).toFixed(2)}mm)`;
-    })
-    .join(",");
-}
-
-// A small pandoro: golden ridges with a cap of icing sugar.
-function pandoroArt() {
-  const n = 8, by = 112, ty = 26, bx0 = 6, bx1 = 94, tx0 = 33, tx1 = 67;
-  const fills = ["#d4912c", "#f0b84e", "#e3a33c", "#f7cc6a", "#eab048", "#f7cc6a", "#e3a33c", "#c98426"];
-  const X = (a, b, i) => a + ((b - a) * i) / n;
-  let ridges = "";
-  for (let i = 0; i < n; i++) {
-    const b0 = X(bx0, bx1, i), b1 = X(bx0, bx1, i + 1), t0 = X(tx0, tx1, i), t1 = X(tx0, tx1, i + 1);
-    const c = (b, t) => `${(t + (b - t) * 0.28).toFixed(1)} 66`;
-    ridges += `<path d="M${b0.toFixed(1)} ${by} Q${c(b0, t0)} ${t0.toFixed(1)} ${ty} L${t1.toFixed(1)} ${ty} Q${c(b1, t1)} ${b1.toFixed(1)} ${by} L${((b0 + b1) / 2).toFixed(1)} ${by + 4} Z" fill="${fills[i]}"/>`;
-  }
-  return `<svg class="pandoro" viewBox="0 0 100 122" aria-hidden="true">
-    <ellipse cx="50" cy="116" rx="49" ry="4.5" fill="#fff"/>${ridges}
-    <path d="M27 34 C28 22 40 18 50 18 C60 18 72 22 73 34 C70 41 67 33 65 40 C63 47 60 38 58 43 C56 50 52 40 50 45 C48 51 45 39 43 44 C41 49 38 37 36 42 C33 46 28 41 27 34 Z" fill="#fff"/>
-  </svg>`;
-}
 
 const howToWin = (g) => [
   "Hear a song on your card? Cross it out.",
@@ -808,7 +780,7 @@ const howToWin = (g) => [
 function renderPrint() {
   const g = hostGame();
   const n = ui.printCount;
-  const layout = PRINT_LAYOUTS.find((l) => l.id === ui.printLayout) || PRINT_LAYOUTS[0];
+  const design = printDesign();
   const style = PRINT_STYLES.find((s) => s.id === ui.printStyle) || PRINT_STYLES[0];
   const seg = (name, items, current, action) =>
     `<div class="seg-row">${items
@@ -817,15 +789,22 @@ function renderPrint() {
           <span>${s.label}</span></label>`
       )
       .join("")}</div>`;
+  const chips = (name, items, current, action) =>
+    `<div class="chip-row">${items
+      .map(
+        (it) => `<label class="chip-toggle"><input type="radio" name="${name}" value="${it.id}" data-action="${action}" ${it.id === current ? "checked" : ""}>
+          <span><span class="pal-swatch" aria-hidden="true">${it.dots.map((c) => `<i style="background:${c}"></i>`).join("")}</span>${it.label}</span></label>`
+      )
+      .join("")}</div>`;
   return `
     <h1>Print cards</h1>
     <p class="hint">For players without a phone. Printed cards are numbered from 1, and phone cards from 1000, so they never clash.</p>
 
     <form class="stack" data-form="print" novalidate>
-      <fieldset class="seg">
-        <legend class="label">Layout</legend>
-        ${seg("playout", PRINT_LAYOUTS, layout.id, "print-layout")}
-        <p class="helper">${layout.hint}</p>
+      <fieldset class="speakers">
+        <legend class="label">Design</legend>
+        ${chips("pdesign", PRINT_DESIGNS, design.id, "print-design")}
+        <p class="helper">${design.hint}</p>
       </fieldset>
       <fieldset class="seg">
         <legend class="label">Look</legend>
@@ -833,19 +812,15 @@ function renderPrint() {
         <p class="helper">${style.hint}</p>
       </fieldset>
       ${
-        style.id === "color" && layout.id === "a5"
+        style.id === "color" && design.id === "classic"
           ? `<fieldset class="speakers">
         <legend class="label">Colours</legend>
-        <div class="chip-row">
-          ${PALETTES.map(
-            (pl) => `<label class="chip-toggle"><input type="radio" name="palette" value="${pl.id}" data-action="print-palette" ${pl.id === palette() ? "checked" : ""}>
-              <span><span class="pal-swatch" aria-hidden="true">${pl.dots.map((c) => `<i style="background:${c}"></i>`).join("")}</span>${pl.label}</span></label>`
-          ).join("")}
-        </div>
+        ${chips("palette", PALETTES, palette(), "print-palette")}
       </fieldset>`
           : ""
       }
-      <div class="pc-preview" aria-hidden="true"><div class="pc-scale">${renderAnyCard(g, 1)}</div></div>
+      <div class="pc-preview" aria-hidden="true"><div class="pc-scale">${renderAnyCard(g, 1, sampleCells(g))}</div></div>
+      <p class="helper">The preview shows sample songs, so it doesn't spoil your game.</p>
       <div class="field">
         <label class="label" for="print-n">How many cards?</label>
         <input class="input input-lg" id="print-n" name="n" type="number" inputmode="numeric" min="1" max="${PRINT_MAX}" value="${n}">
@@ -859,34 +834,33 @@ function renderPrint() {
 }
 
 const palette = () => (PALETTES.some((p) => p.id === ui.printPalette) ? ui.printPalette : PALETTES[0].id);
-const printLayout = () => (ui.printLayout === "pandoro" ? "pandoro" : "a5");
-const renderAnyCard = (g, no) => (printLayout() === "pandoro" ? renderPandoroCard(g, no, ui.printStyle) : renderPrintCard(g, no, ui.printStyle));
+const printDesign = () => PRINT_DESIGNS.find((d) => d.id === ui.printDesign) || PRINT_DESIGNS[0];
+const renderAnyCard = (g, no, cells) =>
+  printDesign().id === "classic" ? renderPrintCard(g, no, ui.printStyle, cells) : renderFestiveCard(g, no, ui.printStyle, printDesign().id, cells);
+
+// A card from another game with the same settings, for the preview.
+function sampleCells(g) {
+  const seed = (g.seed + 1) % 2048;
+  return buildCard(decodeCode(encodeCode({ ...g, seed })), 1);
+}
 
 const tile = (s, cls = "", style = "") =>
   `<div class="pc-c ${cls}" ${style ? `style="${style}"` : ""}><span class="pc-t">${words(tileTitle(s.title))}</span><span class="pc-a">${esc(s.artist)}</span></div>`;
 
-function renderPrintCard(g, no, style) {
-  const cells = buildCard(g, no);
+function renderPrintCard(g, no, style, cells = buildCard(g, no)) {
   const k = g.size;
   const pal = style === "color" ? palette() : "";
-  const holiday = pal === "pandoro";
-  const side = holiday
-    ? `<p class="pc-tag">Capodanno 2027</p>
+  return `<section class="pc pc-${style} ${pal ? `pal-${pal}` : ""} g${k}">
+    <aside class="pc-side">
       <p class="pc-brand"><span>Music</span><span>Bingo</span></p>
-      <div class="hd-row"><div class="pc-no"><small>Card</small><b>${no}</b></div><div class="hd-code"><small>Game</small><b>${esc(g.code)}</b></div></div>
-      <div class="hd-scene" style="background-image:${snow("#fff", 38, 5, 0.6)}">${pandoroArt()}</div>`
-    : `<p class="pc-brand"><span>Music</span><span>Bingo</span></p>
       <div class="pc-no"><small>Card</small><b>${no}</b></div>
       <dl class="pc-meta">
         <div><dt>Game</dt><dd>${esc(g.code)}</dd></div>
         <div><dt>Songs</dt><dd>${esc(setLabel(g.sets))}<br>${esc(decadeLabel(g.mask))}</dd></div>
       </dl>
-      <span class="pc-fill" aria-hidden="true"></span>`;
-  return `<section class="pc pc-${style} ${pal ? `pal-${pal}` : ""} g${k}" ${holiday ? `style="background-image:${snow("#d5dcea", 70, 11, 0.5)}"` : ""}>
-    <aside class="pc-side">
-      ${side}
+      <span class="pc-fill" aria-hidden="true"></span>
       <ol class="pc-how">${howToWin(g).map((h) => `<li>${h}</li>`).join("")}</ol>
-      ${holiday ? "" : `<span class="pc-disc" aria-hidden="true"><i></i></span>`}
+      <span class="pc-disc" aria-hidden="true"><i></i></span>
     </aside>
     <div class="pc-grid">
       ${cells
@@ -900,101 +874,27 @@ function renderPrintCard(g, no, style) {
   </section>`;
 }
 
-// One card per A4, the grid drawn as a round pandoro: each row is a tier that curves around the cake,
-// each column a golden ridge. Units are millimetres on the 210 × 297 page.
-// Any point on the cake is (u, v): u from -1 (left edge) to 1 (right edge), v from 0 (top) to 1 (bottom).
-const PD = { cx: 105, top: 74, height: 166, topHalf: 54, botHalf: 94, sag: 6 };
-const pdHalf = (v) => PD.topHalf + (PD.botHalf - PD.topHalf) * Math.sin((v * Math.PI) / 2) ** 0.9;
-const pdPoint = (u, v) => [PD.cx + u * pdHalf(v), PD.top + v * PD.height + PD.sag * (1 - u * u)];
-
-function renderPandoroCard(g, no, style) {
-  const cells = buildCard(g, no);
-  const k = g.size;
-  const mono = style === "mono";
-  const f = (n) => n.toFixed(2);
-  const pt = (u, v) => pdPoint(u, v).map(f).join(" ");
-  const U = (c) => -1 + (2 * c) / k;
-  const steps = 10;
-  const along = (u0, u1, v) => [...Array(steps + 1)].map((_, s) => pt(u0 + ((u1 - u0) * s) / steps, v));
-  const down = (u, v0, v1) => [...Array(steps + 1)].map((_, s) => pt(u, v0 + ((v1 - v0) * s) / steps));
-  const gold = ["#f6cf73", "#ecb94f"];
-  const lineCol = mono ? "#000" : "#c98a2c";
-
-  let shapes = "";
-  let tiles = "";
-  for (let r = 0; r < k; r++) {
-    const v0 = r / k;
-    const v1 = (r + 1) / k;
-    for (let c = 0; c < k; c++) {
-      const i = r * k + c;
-      const free = cells[i] === null;
-      const fill = mono ? (free ? "#000" : "#fff") : free ? "#fff" : gold[c % 2];
-      const ring = [...along(U(c), U(c + 1), v0), ...down(U(c + 1), v0, v1), ...along(U(c + 1), U(c), v1), ...down(U(c), v1, v0)];
-      shapes += `<path d="M${ring.join(" L")} Z" fill="${fill}"/>`;
-      // Text box: centred on the tile, as wide as the tile at its middle, a little inset.
-      const vm = (v0 + v1) / 2;
-      const [xl] = pdPoint(U(c), vm);
-      const [xr] = pdPoint(U(c + 1), vm);
-      const [xm, ym] = pdPoint((U(c) + U(c + 1)) / 2, vm);
-      const w = xr - xl - 3;
-      const ht = (PD.height / k) * (r === 0 ? 0.74 : 0.9);
-      const top = ym - ht / 2 + (r === 0 ? 3 : 0);
-      const pos = `left:${f(xm - w / 2)}mm;top:${f(top)}mm;width:${f(w)}mm;height:${f(ht)}mm`;
-      tiles += free
-        ? `<div class="pc-c pc-free pd-c" style="${pos}"><span class="pc-star">${STAR}</span><b>Free</b></div>`
-        : tile(SONGS[cells[i]], `pd-c pd-r${r}`, pos);
-    }
-  }
-
-  // Lines: ridges top to bottom, tiers around the cake.
-  let lines = "";
-  for (let c = 1; c < k; c++) lines += `<path d="M${down(U(c), 0, 1).join(" L")}" fill="none"/>`;
-  for (let r = 1; r < k; r++) lines += `<path d="M${along(-1, 1, r / k).join(" L")}" fill="none"/>`;
-  const outline = [...along(-1, 1, 0), ...down(1, 0, 1), ...along(1, -1, 1), ...down(-1, 1, 0)];
-
-  // Round feet under each ridge.
-  let feet = "";
-  for (let c = 0; c < k; c++) {
-    const [x0, y0] = pdPoint(U(c), 1);
-    const [x1, y1] = pdPoint(U(c + 1), 1);
-    feet += `<path d="M${f(x0)} ${f(y0)} C${f(x0 + 2)} ${f(y0 + 9)} ${f(x1 - 2)} ${f(y1 + 9)} ${f(x1)} ${f(y1)} Z" fill="${mono ? "#fff" : gold[c % 2]}" stroke="${lineCol}" stroke-width="0.35"/>`;
-  }
-
-  // Icing sugar: a round dome on top with soft drips over the first tier.
-  const [lx, ly] = pdPoint(-1.06, 0);
-  const [rx, ry] = pdPoint(1.06, 0);
-  const drips = [...Array(41)].map((_, s) => {
-    const u = 1.06 - (2.12 * s) / 40;
-    const [x, y] = pdPoint(u, 0);
-    return `${f(x)} ${f(y + 1.5 + 5 * Math.abs(Math.sin(u * Math.PI * 2.5)))}`;
-  });
-  const sugar = `<path d="M${f(lx)} ${f(ly)} C${f(lx + 4)} ${f(ly - 24)} ${f(rx - 4)} ${f(ry - 24)} ${f(rx)} ${f(ry)} L${drips.join(" L")} Z"
-    fill="#fff" stroke="${mono ? "#000" : "#e3d6bd"}" stroke-width="0.45" stroke-linejoin="round"/>`;
-
-  // Soft shading at the sides, so the cake looks round.
-  const shade = mono
-    ? ""
-    : `<defs><linearGradient id="pd-shade" x1="0" x2="1"><stop offset="0" stop-color="#8a5a10" stop-opacity=".28"/><stop offset=".22" stop-color="#8a5a10" stop-opacity="0"/>
-        <stop offset=".72" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#8a5a10" stop-opacity=".3"/></linearGradient></defs>
-      <path d="M${outline.join(" L")} Z" fill="url(#pd-shade)"/>`;
-  const [, baseY] = pdPoint(0, 1);
-
-  return `<section class="pd pd-${style} g${k}" style="background-image:${snow(mono ? "#b9b9b9" : "#cdd6e6", 110, 23, 0.6)}">
-    <svg class="pd-art" viewBox="0 0 210 297" aria-hidden="true">
-      <ellipse cx="105" cy="${f(baseY + 3)}" rx="101" ry="9" fill="#fff" stroke="${mono ? "#000" : "#d9dde6"}" stroke-width="0.45"/>
-      ${feet}${shapes}${shade}
-      <g stroke="${lineCol}" stroke-width="${mono ? 0.35 : 0.3}" fill="none">${lines}<path d="M${outline.join(" L")} Z"/></g>
-      ${sugar}
-    </svg>
-    <header class="pd-head">
-      <div><p class="pd-tag">Capodanno 2027</p><p class="pd-brand">Music Bingo</p></div>
-      <div class="pd-no"><small>Card</small><b>${no}</b></div>
-    </header>
-    ${tiles}
-    <footer class="pd-foot">
-      <ol class="pc-how">${howToWin(g).map((x) => `<li>${x}</li>`).join("")}</ol>
-      <dl class="pd-meta"><div><dt>Game</dt><dd>${esc(g.code)}</dd></div><div><dt>Songs</dt><dd>${esc(setLabel(g.sets))}, ${esc(decadeLabel(g.mask))}</dd></div></dl>
-    </footer>
+// A festive card: artwork from festive.js, with the songs and texts placed on top. Units are millimetres.
+function renderFestiveCard(g, no, style, id, cells = buildCard(g, no)) {
+  const art = FESTIVE.draw(id, { k: g.size, mono: style === "mono" });
+  const mm = (v) => `${v.toFixed(2)}mm`;
+  const songs = cells
+    .map((songId, i) => {
+      const b = art.boxes[i];
+      const pos = `left:${mm(b.x)};top:${mm(b.y)};width:${mm(b.w)};height:${mm(b.h)}`;
+      return songId === null
+        ? `<div class="pc-c pc-free" style="${pos}"><span class="pc-star">${STAR}</span><b>Free</b></div>`
+        : tile(SONGS[songId], "", pos);
+    })
+    .join("");
+  return `<section class="fx fx-${id} fx-${style} g${g.size}" style="width:${art.w}mm;height:${art.h}mm">
+    <svg class="fx-art" viewBox="0 0 ${art.w} ${art.h}" aria-hidden="true">${art.svg}</svg>
+    <p class="fx-brand">Music Bingo</p>
+    <p class="fx-tag">Buone feste</p>
+    <div class="fx-no"><small>Card</small><b>${no}</b></div>
+    <p class="fx-code"><small>Game</small> <b>${esc(g.code)}</b></p>
+    ${songs}
+    <ol class="pc-how fx-how">${howToWin(g).map((x) => `<li>${x}</li>`).join("")}</ol>
   </section>`;
 }
 
@@ -1018,16 +918,22 @@ function fitPrint(scope) {
       size = Math.max(min, fit);
       t.style.fontSize = `${size}px`;
     }
+    // Too tall? Shrink the title a little first, then the artist, then the title again.
     const over = () => c.scrollHeight > c.clientHeight + 0.5;
-    while (over() && size > min) {
-      size = Math.max(min, size - 0.4);
-      t.style.fontSize = `${size}px`;
-    }
     let as = parseFloat(getComputedStyle(a).fontSize);
-    while (over() && as > 7) {
-      as -= 0.4;
+    const minArtist = Math.min(as, 8);
+    const shrinkTitle = (to) => {
+      while (over() && size > to) {
+        size = Math.max(to, size - 0.4);
+        t.style.fontSize = `${size}px`;
+      }
+    };
+    shrinkTitle(Math.max(min, size * 0.86));
+    while (over() && as > minArtist) {
+      as = Math.max(minArtist, as - 0.4);
       a.style.fontSize = `${as}px`;
     }
+    shrinkTitle(min);
   }
 }
 
@@ -1049,16 +955,15 @@ function printPreview() {
 
 async function printCards(n) {
   const g = hostGame();
-  const style = ui.printStyle;
   const sheets = [];
-  if (printLayout() === "pandoro") {
-    for (let no = 1; no <= n; no++) sheets.push(`<div class="psheet">${renderPandoroCard(g, no, style)}</div>`);
+  if (printDesign().per === 1) {
+    for (let no = 1; no <= n; no++) sheets.push(`<div class="psheet">${renderAnyCard(g, no)}</div>`);
   } else {
     for (let no = 1; no <= n; no += 2) {
       sheets.push(`<div class="psheet">
-      ${renderPrintCard(g, no, style)}
+      ${renderAnyCard(g, no)}
       <div class="pcut">${SCISSORS}</div>
-      ${no + 1 <= n ? renderPrintCard(g, no + 1, style) : `<section class="pc pc-empty"></section>`}
+      ${no + 1 <= n ? renderAnyCard(g, no + 1) : ""}
     </div>`);
     }
   }
@@ -1066,14 +971,16 @@ async function printCards(n) {
   // Measure only once the card fonts are in, or the squares get sized for a stand-in font.
   if (document.fonts) {
     void printRoot.offsetHeight;
-    await Promise.all(["750 12px Bricolage", "800 12px Bricolage", "500 12px Figtree", "600 12px Figtree"].map((f) => document.fonts.load(f).catch(() => {})));
+    await Promise.all(["750 12px Bricolage", "800 12px Bricolage", "500 12px Figtree", "600 12px Figtree", "12px Berkshire"].map((f) => document.fonts.load(f).catch(() => {})));
     await document.fonts.ready;
   }
   fitPrint(printRoot);
   window.print();
 }
 
-/* ----- Saved playlist: one offline HTML file with the game's songs, ticks and a card checker ----- */
+/* ----- Saved playlist: one offline HTML file that runs the whole game -----
+   It shows one song at a time, so whoever hosts can play too. The song data is encoded,
+   so a file preview or a quick look at the source doesn't give the songs away. */
 
 function playlistHtml() {
   const g = hostGame();
@@ -1083,147 +990,148 @@ function playlistHtml() {
     code: g.code,
     size: g.size,
     mix: mixLabel(g),
-    prizes: prizesFor(g).map((p) => ({ lines: p.lines, label: p.label })),
+    prizes: prizesFor(g).map((p) => ({ lines: p.lines, label: p.label, short: p.short })),
     deck: deck.map((s) => [s.title, s.artist, s.year]),
     order: host.order.map((id) => at.get(id)),
-    played: host.pos,
+    start: { pos: host.pos, prize: host.prize, winners: host.winners },
   };
-  const json = JSON.stringify(data).replace(/</g, "\\u003c");
+  const packed = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
   const fns = [hashStr, seeded, shuffle].map((f) => f.toString()).join("\n");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Music Bingo playlist, game ${esc(g.code)}</title>
+<title>Music Bingo, game ${esc(g.code)}</title>
 <style>
-:root{color-scheme:light;--ink:#16181b;--muted:#5f646d;--line:#d6d8d2;--bg:#f1f2ef;--card:#fbfbf9;--accent:#ff5a36}
+:root{color-scheme:light;--ink:#231815;--muted:#6b5c55;--line:#e2d5c1;--card:#fffaf0;--red:#a81d2b;--green:#1f5a41;--gold:#f0c56a}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:760px;margin:0 auto;padding:24px 16px 64px}
-h1{font-size:30px;line-height:1.1;margin:0 0 6px;letter-spacing:-.02em}
-h2{font-size:20px;margin:28px 0 10px}
-.meta{color:var(--muted);margin:0}
-.steps{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
-.steps li{padding:3px 10px;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--line);font-size:14px;font-weight:600}
-.box{background:var(--card);border-radius:18px;padding:16px;box-shadow:0 1px 0 rgb(0 0 0/.04),0 10px 26px -18px rgb(0 0 0/.3)}
-ol.songs{list-style:none;margin:0;padding:0}
-.songs li{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
-.songs li:last-child{border-bottom:0}
-.songs input{width:24px;height:24px;flex:none;accent-color:var(--ink)}
-.n{width:28px;flex:none;color:var(--muted);font-size:14px;text-align:right}
-.what{flex:1;min-width:0}
-.what b{display:block}
-.what span{color:var(--muted);font-size:14px}
-li.done .what b{text-decoration:line-through;color:var(--muted)}
-.acts{display:flex;gap:4px;flex:none}
-.acts a,.acts button{border:0;border-radius:99px;padding:6px 10px;background:#e6e7e2;color:var(--ink);font:600 13px system-ui,sans-serif;text-decoration:none;cursor:pointer}
-.acts button.ok{background:#2f9e62;color:#fff}
+body{margin:0;background:#f6ecdb;color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:18px 16px 56px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-weight:700}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 14px;padding:0;list-style:none}
+.steps li{padding:4px 12px;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--line);font-size:14px;font-weight:650}
+.steps .past{text-decoration:line-through;opacity:.55}
+.steps .now{background:var(--green);color:#fff;box-shadow:none}
+.song{background:var(--red);color:#fff6e6;border-radius:22px;padding:24px 22px;min-height:208px;display:flex;flex-direction:column;justify-content:center}
+.song small{font-weight:700;color:var(--gold);font-size:15px}
+.song h1{font-size:clamp(30px,9vw,44px);line-height:1.05;letter-spacing:-.02em;margin:8px 0;overflow-wrap:break-word}
+.song p{margin:0;font-size:19px}
+button,.btn{font:700 17px system-ui,-apple-system,"Segoe UI",sans-serif;border:0;border-radius:99px;min-height:50px;padding:0 20px;cursor:pointer;color:var(--ink);background:#eadcc4;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+button:active,.btn:active{transform:translateY(1px)}
+:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.big{width:100%;min-height:62px;font-size:20px;margin-top:10px;background:var(--green);color:#fff}
+.quiet{background:none;color:var(--muted);text-decoration:underline;min-height:44px;font-size:15px;font-weight:600}
+.box{background:var(--card);border-radius:20px;padding:18px;margin-top:18px}
+h2{font-size:19px;margin:0 0 10px}
 form{display:flex;gap:8px}
-input[type=number]{flex:1;min-width:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;font-size:18px}
-form button{border:0;border-radius:12px;padding:0 18px;background:var(--ink);color:#fff;font-weight:700;font-size:16px;cursor:pointer}
-.verdict{margin:14px 0 10px;font-weight:700;font-size:18px}
+input{flex:1;min-width:0;min-height:50px;padding:0 14px;border:1.5px solid var(--line);border-radius:14px;font-size:19px;background:#fff;color:var(--ink)}
+.verdict{font-weight:750;font-size:19px;margin:16px 0 4px}
+.verdict.win{color:var(--green)}
+.note{color:var(--muted);font-size:14.5px;margin:4px 0 10px}
 .grid{display:grid;gap:4px}
-.cell{aspect-ratio:1;display:grid;place-items:center;padding:4px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);font-size:12px;line-height:1.15;text-align:center;overflow:hidden}
-.cell.on{background:var(--ink);color:#fff;box-shadow:none}
-.cell.row{background:var(--accent);color:var(--ink)}
-.note{color:var(--muted);font-size:14px}
-button.reset{margin-top:12px;border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:14px}
+.cell{aspect-ratio:1;display:grid;place-items:center;padding:3px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);font-size:clamp(9.5px,2.7vw,13px);line-height:1.12;text-align:center;overflow:hidden;overflow-wrap:anywhere;color:var(--muted)}
+.cell.on{background:#f3d999;color:var(--ink);box-shadow:none}
+.cell.row{background:var(--green);color:#fff;box-shadow:none}
+details summary{cursor:pointer;font-weight:700;font-size:19px}
+ol{margin:12px 0 0;padding:0;list-style:none}
+ol li{padding:9px 0;border-top:1px solid var(--line)}
+ol span{color:var(--muted);font-size:15px}
 </style>
 </head>
 <body>
 <main>
-  <h1>Music Bingo, game <span id="code"></span></h1>
-  <p class="meta" id="mix"></p>
+  <header><span>Music Bingo</span><span id="code"></span></header>
   <ul class="steps" id="steps"></ul>
-  <p class="note">This file works offline. Tick each song when you play it: your ticks are saved in this browser. Cards are checked against the ticked songs.</p>
-
-  <h2>Check a card</h2>
-  <div class="box">
-    <form id="check"><input type="number" id="no" min="1" max="9999" placeholder="Card number" aria-label="Card number"><button>Check</button></form>
-    <div id="result"></div>
-  </div>
-
-  <h2>Songs, in order</h2>
-  <div class="box"><ol class="songs" id="songs"></ol><button class="reset" id="reset">Untick all</button></div>
+  <section class="song" id="song" aria-live="polite"></section>
+  <div id="links"></div>
+  <button class="big" id="next"></button>
+  <button class="quiet" id="back">Go back one song</button>
+  <section class="box">
+    <h2>Someone shouted Bingo?</h2>
+    <form id="check"><input id="no" inputmode="numeric" maxlength="4" placeholder="Card number" aria-label="Card number"><button>Check</button></form>
+    <div id="result" role="status"></div>
+  </section>
+  <details class="box"><summary>Played so far (<span id="count"></span>)</summary><ol id="played"></ol></details>
+  <section class="box" id="winbox" hidden><h2>Winners</h2><ol id="winners"></ol></section>
 </main>
 <script>
-const D = ${json};
+const D = JSON.parse(decodeURIComponent(escape(atob("${packed}"))));
 ${fns}
-const KEY = "mb.playlist." + D.code;
-let played = new Set();
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) played = new Set(s); else D.order.slice(0, D.played).forEach((i) => played.add(i)); } catch { D.order.slice(0, D.played).forEach((i) => played.add(i)); }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...played])); } catch {} };
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const q = (s) => encodeURIComponent(s[0] + " " + s[1]);
-document.getElementById("code").textContent = D.code;
-document.getElementById("mix").textContent = D.mix + ". " + D.size + " × " + D.size + " cards. A line is a full row.";
-document.getElementById("steps").innerHTML = D.prizes.map((p) => "<li>" + esc(p.label) + "</li>").join("");
+const KEY = "mb.dj." + D.code;
+let S = D.start;
+try { S = JSON.parse(localStorage.getItem(KEY)) || S; } catch {}
+const $ = (id) => document.getElementById(id);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+const song = (n) => D.deck[D.order[n]];
 
-function drawSongs() {
-  document.getElementById("songs").innerHTML = D.order.map((i, n) => {
-    const s = D.deck[i];
-    return '<li class="' + (played.has(i) ? "done" : "") + '"><span class="n">' + (n + 1) + '</span><input type="checkbox" data-i="' + i + '" ' + (played.has(i) ? "checked" : "") + ' aria-label="Played: ' + esc(s[0]) + '">' +
-      '<div class="what"><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + ", " + s[2] + '</span></div>' +
-      '<div class="acts"><button type="button" data-copy="' + i + '">Copy</button><a href="https://music.youtube.com/search?q=' + q(s) + '" target="_blank" rel="noopener">YouTube</a></div></li>';
-  }).join("");
+function draw() {
+  $("code").textContent = "Game " + D.code;
+  $("steps").innerHTML = D.prizes.map((p, i) => '<li class="' + (i < S.prize ? "past" : i === S.prize ? "now" : "") + '">' + esc(p.label) + "</li>").join("");
+  const s = S.pos ? song(S.pos - 1) : null;
+  const over = S.prize >= D.prizes.length;
+  $("song").innerHTML = s
+    ? "<small>Song " + S.pos + " of " + D.order.length + "</small><h1>" + esc(s[0]) + "</h1><p>" + esc(s[1]) + ", " + s[2] + "</p>"
+    : "<small>" + D.order.length + " songs ready</small><h1>Ready when you are</h1><p>You see one song at a time, so you can play too.</p>";
+  $("links").innerHTML = s ? '<div class="two"><button type="button" id="copy">Copy song</button><a class="btn" target="_blank" rel="noopener" href="https://music.youtube.com/search?q=' + encodeURIComponent(s[0] + " " + s[1]) + '">YouTube Music</a></div>' : "";
+  $("next").textContent = over ? "That's the game!" : S.pos >= D.order.length ? "That was the last song" : S.pos ? "Next song" : "Show the first song";
+  $("next").disabled = over || S.pos >= D.order.length;
+  $("next").style.opacity = $("next").disabled ? 0.5 : 1;
+  $("back").hidden = !S.pos;
+  $("back").style.display = S.pos ? "" : "none";
+  $("count").textContent = S.pos;
+  $("played").innerHTML = D.order.slice(0, S.pos).map((i, n) => "<li><b>" + (n + 1) + ". " + esc(D.deck[i][0]) + "</b><br><span>" + esc(D.deck[i][1]) + "</span></li>").reverse().join("");
+  $("winbox").hidden = !S.winners.length;
+  $("winners").innerHTML = S.winners.map((w) => "<li><b>" + esc(D.prizes[w.prize].label) + ": card " + w.card + "</b><br><span>after song " + w.at + "</span></li>").join("");
 }
 
 function buildCard(no) {
-  const rand = seeded(hashStr(D.code + ":" + no));
-  const need = D.size * D.size - (D.size === 5 ? 1 : 0);
-  const ids = shuffle(D.deck.map((_, i) => i), rand).slice(0, need);
+  const ids = shuffle(D.deck.map((_, i) => i), seeded(hashStr(D.code + ":" + no))).slice(0, D.size === 5 ? 24 : 16);
   if (D.size === 5) ids.splice(12, 0, null);
   return ids;
 }
 
 function check(no) {
+  const heard = new Set(D.order.slice(0, S.pos));
   const cells = buildCard(no);
-  const on = (k) => cells[k] === null || played.has(cells[k]);
+  const on = (k) => cells[k] === null || heard.has(cells[k]);
   const rows = [...Array(D.size)].map((_, r) => [...Array(D.size)].map((_, c) => r * D.size + c));
-  const done = rows.filter((row) => row.every(on));
-  const full = cells.every((_, k) => on(k));
-  const reached = D.prizes.filter((p) => (p.lines ? done.length >= p.lines || full : full)).map((p) => p.label);
+  const done = rows.filter((r) => r.every(on));
+  const prize = D.prizes[Math.min(S.prize, D.prizes.length - 1)];
+  const full = done.length === D.size;
+  const win = S.prize < D.prizes.length && (prize.lines ? done.length >= prize.lines : full);
   const inRow = new Set(done.flat());
-  const missing = cells.filter((_, k) => !on(k)).length;
-  document.getElementById("result").innerHTML =
-    '<p class="verdict">Card ' + no + ": " + (reached.length ? "has " + reached.join(", ").toLowerCase() : "no prize yet") + (full ? "" : " (" + missing + " songs to full card)") + ".</p>" +
-    '<div class="grid" style="grid-template-columns:repeat(' + D.size + ',1fr)">' + cells.map((id, k) =>
-      '<div class="cell ' + (inRow.has(k) ? "row" : on(k) ? "on" : "") + '">' + (id === null ? "Free" : esc(D.deck[id][0])) + "</div>").join("") + "</div>" +
-    '<p class="note">Dark: played. Orange: a full row.</p>';
+  $("result").innerHTML = '<p class="verdict ' + (win ? "win" : "") + '">' + (win ? "Bingo! Card " + no + " has " + prize.short + "." : "Not yet. Card " + no + " doesn't have " + prize.short + ".") + "</p>" +
+    '<p class="note">Yellow: played. Green: a full row.</p><div class="grid" style="grid-template-columns:repeat(' + D.size + ',minmax(0,1fr))">' +
+    cells.map((id, k) => '<div class="cell ' + (inRow.has(k) ? "row" : on(k) ? "on" : "") + '">' + (id === null ? "Free" : on(k) ? esc(D.deck[id][0]) : "?") + "</div>").join("") + "</div>" +
+    (win ? '<button class="big" id="win" data-no="' + no + '">Card ' + no + " wins " + prize.short + "</button>" : "");
 }
 
-document.getElementById("songs").addEventListener("change", (e) => {
-  const i = Number(e.target.dataset.i);
-  if (e.target.checked) played.add(i); else played.delete(i);
-  save();
-  e.target.closest("li").classList.toggle("done", e.target.checked);
-  const no = Number(document.getElementById("no").value);
-  if (no) check(no);
-});
-document.getElementById("songs").addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-copy]");
-  if (!b) return;
-  const s = D.deck[Number(b.dataset.copy)];
-  const text = s[0] + " - " + s[1];
-  let ok = false;
-  try { await navigator.clipboard.writeText(text); ok = true; } catch {
-    const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select();
-    try { ok = document.execCommand("copy"); } catch {} t.remove();
+document.addEventListener("click", async (e) => {
+  const id = e.target.id;
+  if (id === "next") { S.pos++; save(); $("result").innerHTML = ""; draw(); scrollTo(0, 0); }
+  if (id === "back" && S.pos) { S.pos--; save(); $("result").innerHTML = ""; draw(); }
+  if (id === "win") { S.winners.push({ prize: S.prize, card: Number(e.target.dataset.no), at: S.pos }); S.prize++; save(); $("result").innerHTML = ""; $("no").value = ""; draw(); scrollTo(0, 0); }
+  if (id === "copy") {
+    const s = song(S.pos - 1), text = s[0] + " - " + s[1];
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {
+      const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select();
+      try { ok = document.execCommand("copy"); } catch {} t.remove();
+    }
+    e.target.textContent = ok ? "Copied" : "Can't copy";
+    setTimeout(() => { e.target.textContent = "Copy song"; }, 1500);
   }
-  b.textContent = ok ? "Copied" : "Can't copy"; b.classList.toggle("ok", ok);
-  setTimeout(() => { b.textContent = "Copy"; b.classList.remove("ok"); }, 1500);
 });
-document.getElementById("check").addEventListener("submit", (e) => {
+$("check").addEventListener("submit", (e) => {
   e.preventDefault();
-  const no = Math.round(Number(document.getElementById("no").value));
-  if (no >= 1 && no <= 9999) check(no);
+  const no = Number($("no").value);
+  if (Number.isInteger(no) && no >= 1 && no <= 9999) check(no);
+  else $("result").innerHTML = '<p class="verdict">Card numbers go from 1 to 9999.</p>';
 });
-document.getElementById("reset").addEventListener("click", () => {
-  if (!played.size) return;
-  played = new Set(); save(); drawSongs();
-});
-drawSongs();
+draw();
 </script>
 </body>
 </html>`;
@@ -1413,10 +1321,10 @@ const actions = {
     store.set("st.mb.pstyle.v1", ui.printStyle);
     render({ focus: `input[name="pstyle"][value="${ui.printStyle}"]`, keepScroll: true });
   },
-  "print-layout": (el) => {
-    ui.printLayout = el.value === "pandoro" ? "pandoro" : "a5";
-    store.set("st.mb.playout.v1", ui.printLayout);
-    render({ focus: `input[name="playout"][value="${ui.printLayout}"]`, keepScroll: true });
+  "print-design": (el) => {
+    ui.printDesign = el.value;
+    store.set("st.mb.design.v1", printDesign().id);
+    render({ focus: `input[name="pdesign"][value="${printDesign().id}"]`, keepScroll: true });
   },
   "print-palette": (el) => {
     ui.printPalette = el.value;
