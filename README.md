@@ -7,7 +7,7 @@ Party games for any table: friends, strangers, or both. One phone, works offline
 ## Games
 
 - **Fake Translation** (3 to 12 players). Someone shares a real word from their language, everyone else secretly writes a fake meaning, and the table tries to find the real one.
-- **Music Bingo** (2 to 60 players). One phone plays DJ with 328 hits from the 80s to the 2010s: 263 international and 65 Italian. Players join on their own phones with a 5-letter code, or play on printed cards. Games last 30, 45 or 60 songs, with 2 to 5 prizes. Printed cards come in festive designs (Christmas jumper, candy cane, baubles, pandoro) or plain.
+- **Music Bingo** (2 to 60 players). One phone plays DJ with 328 hits from the 80s to the 2010s: 263 international and 65 Italian. Players join on their own phones with a 5-letter code, or play on printed cards. Games last 30, 45 or 60 songs, with 2 to 5 prizes. Printed cards come in festive designs (Christmas jumper, candy cane, pandoro) or plain.
 - More coming: The Odd Artist, Somewhere Between, Find Someone Who.
 
 ## How it works

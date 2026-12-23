@@ -4,7 +4,6 @@
 const DESIGNS = [
   { id: "jumper", label: "Christmas jumper", per: 2, dots: ["#ae1f2d", "#fff6e6", "#1f5a41"], hint: "A knitted red jumper with reindeer. Two cards per A4 sheet." },
   { id: "candy", label: "Candy cane", per: 2, dots: ["#c8202f", "#ffffff", "#1f5a41"], hint: "A candy cane frame with holly. Two cards per A4 sheet. Uses the least ink of the colour ones." },
-  { id: "baubles", label: "Baubles", per: 1, dots: ["#1f5a41", "#c8202f", "#e3ab3a"], hint: "Every song is a bauble, every line is a garland. One card per A4 sheet." },
   { id: "pandoro", label: "Pandoro", per: 1, dots: ["#a81d2b", "#f3c766", "#ffffff"], hint: "The songs stacked in a pandoro, with icing sugar falling like snow. One card per A4 sheet." },
 ];
 
@@ -248,113 +247,89 @@ function drawCandy({ k, mono }) {
   };
 }
 
-/* ---------- Baubles: a garland per line, a bauble per song ---------- */
-
-function drawBaubles({ k, mono }) {
-  const top = 55, bottom = 263;
-  const pitchY = (bottom - top) / k, pitchX = 196 / k;
-  const R = Math.min(pitchX / 2 - 0.9, (pitchY - 9) / 2);
-  const inner = R - 2.5;
-  const boxes = [];
-  let back = "", front = "";
-  const cols = [{ f: "#c8202f", d: "#fff" }, { f: GREEN, d: "#f3cf7c" }, { f: "#d99a26", d: "#fff" }];
-  for (let r = 0; r < k; r++) {
-    const y0 = top + r * pitchY;
-    const curve = (t) => [12 + t * 186, y0 + 2.6 * Math.sin(t * Math.PI * k) * (r % 2 ? -1 : 1) * 0.5 + 1.4 * Math.sin(t * 9 + r)];
-    back += garland(curve, { seed: 40 + r, mono, len: k === 4 ? 6 : 5 });
-    for (let c = 0; c < k; c++) {
-      const i = r * k + c;
-      const cx = 7 + pitchX * (c + 0.5), cy = y0 + 7.4 + R;
-      const col = cols[(r * 2 + c) % 3];
-      const free = k === 5 && i === 12;
-      const ring = mono ? "#fff" : col.f;
-      front += `<path d="M${n2(cx)} ${n2(y0)}V${n2(cy - R - 1)}" stroke="${mono ? "#000" : "#8b6414"}" stroke-width=".4"/>
-        <rect x="${n2(cx - 2.7)}" y="${n2(cy - R - 2.5)}" width="5.4" height="3.4" rx=".8" fill="${mono ? "#000" : GOLD}"/>
-        <circle cx="${n2(cx)}" cy="${n2(cy - R - 3.4)}" r="1.2" fill="none" stroke="${mono ? "#000" : GOLD}" stroke-width=".6"/>
-        <circle cx="${n2(cx)}" cy="${n2(cy)}" r="${n2(R)}" fill="${ring}" stroke="#000" stroke-width="${mono ? 0.5 : 0}"/>
-        <circle cx="${n2(cx)}" cy="${n2(cy)}" r="${n2(R - 1.2)}" fill="none" stroke="${mono ? "#000" : col.d}" stroke-width="${(r * 2 + c) % 3 === 2 ? 0.45 : 1}" stroke-linecap="round" stroke-dasharray="${["0 2.3", "1.6 1.5", "none"][(r * 2 + c) % 3]}"/>
-        <circle cx="${n2(cx)}" cy="${n2(cy)}" r="${n2(inner)}" fill="${free ? (mono ? "#000" : col.f) : mono ? "#fff" : "#fffaf0"}" ${mono ? 'stroke="#000" stroke-width=".3"' : ""}/>`;
-      // The biggest comfortable text box inside a circle.
-      const w = inner * 1.72, h = 2 * Math.sqrt(inner * inner - (inner * 0.8) ** 2) * 1.12;
-      boxes.push({ x: cx - w / 2, y: cy - h / 2, w, h });
-    }
-  }
-  const stars = [[112, 14, 2.2], [126, 27, 1.4], [138, 12, 1.5], [100, 31, 1.3], [146, 34, 2]].map(([x, y, s]) => star(x, y, s, mono ? "#000" : GOLD)).join("");
-  return { w: 210, h: 296, boxes, svg: `${stars}${back}${front}${bow(16, top - 3.5, 0.8, mono)}${bow(194, top - 3.5, 0.8, mono)}${giftTag(161, 21, 34, 23, mono)}` };
-}
-
-/* ---------- Pandoro: a red Christmas table, sugar falling like snow ---------- */
+/* ---------- Pandoro: straight sides, deep star ridges, a sugared star on top ---------- */
 
 function drawPandoro({ k, mono }) {
-  const P = { cx: 105, top: 77, height: 156, topHalf: 53, botHalf: 90, sag: 6 };
-  const half = (v) => P.topHalf + (P.botHalf - P.topHalf) * Math.sin((v * Math.PI) / 2) ** 0.95;
-  const at = (u, v) => [P.cx + u * half(v), P.top + v * P.height + P.sag * (1 - u * u)];
-  const pt = (u, v) => at(u, v).map(n2).join(" ");
+  // (u, v): u from -1 (left) to 1 (right), v from 0 (top) to 1 (bottom). Each song column is one ridge
+  // of the star, so it swells towards you in the middle and folds back at the edges.
+  const P = { cx: 105, top: 79, height: 152, topHalf: 60, botHalf: 88, sag: 8, fold: 6 };
+  const half = (v) => P.topHalf + (P.botHalf - P.topHalf) * v;
+  const lobe = (u) => {
+    const f = ((((u + 1) * k) / 2) % 1 + 1) % 1; // 0 at a fold, 1 at the tip of the star point
+    return 1 - Math.abs(2 * f - 1) ** 1.45;
+  };
+  const at = (u, v) => [P.cx + u * half(v), P.top + v * P.height + P.sag * (1 - u * u) + P.fold * lobe(u) * (0.85 + 0.35 * v)];
+  const pt = (p) => p.map(n2).join(" ");
   const U = (c) => -1 + (2 * c) / k;
-  const N = 10;
-  const along = (a, b, v) => [...Array(N + 1)].map((_, s) => pt(a + ((b - a) * s) / N, v));
-  const down = (u, a, b) => [...Array(N + 1)].map((_, s) => pt(u, a + ((b - a) * s) / N));
-  const block = (u0, u1, v0, v1) => `M${[...along(u0, u1, v0), ...down(u1, v0, v1), ...along(u1, u0, v1), ...down(u0, v1, v0)].join("L")}Z`;
-  const line = mono ? "#000" : "#b87a1f";
+  const run = (n, fn) => [...Array(n + 1)].map((_, s) => pt(fn(s / n)));
+  const along = (a, b, v) => run(16, (t) => at(a + (b - a) * t, v));
+  const block = (a, b, v0, v1) => `M${[...along(a, b, v0), ...along(b, a, v1)].join("L")}Z`;
+  const line = mono ? "#000" : "#a5671a";
   const rand = rng(77);
 
-  let body = "";
+  let body = "", folds = "", lines = "";
   const boxes = [];
-  for (let r = 0; r < k; r++)
-    for (let c = 0; c < k; c++) {
-      const free = k === 5 && r === 2 && c === 2;
-      const v = (r + 0.5) / k;
-      body += `<path d="${block(U(c), U(c + 1), r / k, (r + 1) / k)}" fill="${mono ? (free ? "#000" : "#fff") : free ? "#fffaf0" : (c + r) % 2 ? "#f6d180" : "#f2c465"}"/>`;
-      const [xl] = at(U(c), v), [xr] = at(U(c + 1), v), [xm, ym] = at((U(c) + U(c + 1)) / 2, v);
-      const w = xr - xl - 3.4, h = (P.height / k) * (r ? 0.88 : 0.7);
-      boxes.push({ x: xm - w / 2, y: ym - h / 2 + (r ? 0 : 3.4), w, h });
-    }
-  // Ridges: a dark groove on each side of a column, so it looks folded like the real thing.
-  let ridges = "", lines = "", feet = "";
+  const pitch = P.height / k;
   for (let c = 0; c < k; c++) {
-    const d = 0.06 * (5 / k);
+    const a = U(c), b = U(c + 1), m = (a + b) / 2, w = b - a;
+    body += `<path d="${block(a, b, 0, 1)}" fill="${mono ? "#fff" : "#f5cd77"}"/>`;
     if (!mono) {
-      ridges += `<path d="${block(U(c), U(c) + d * 0.5, 0, 1)}" fill="#7a4708" fill-opacity=".3"/><path d="${block(U(c) + d * 0.5, U(c) + d, 0, 1)}" fill="#7a4708" fill-opacity=".12"/>
-        <path d="${block(U(c + 1) - d * 0.4, U(c + 1), 0, 1)}" fill="#7a4708" fill-opacity=".2"/>`;
+      // Darker towards the folds, lighter along the crest. Nested bands, so there are no seams.
+      [0.2, 0.14, 0.085, 0.04].forEach((d) => { folds += `<path d="${block(a, a + w * d, 0, 1)}" fill="#8f4f0c" fill-opacity=".17"/>`; });
+      [0.13, 0.085, 0.04].forEach((d) => { folds += `<path d="${block(b - w * d, b, 0, 1)}" fill="#8f4f0c" fill-opacity=".13"/>`; });
+      folds += `<path d="${block(a + w * 0.36, a + w * 0.68, 0, 1)}" fill="#fff3c9" fill-opacity=".42"/>`;
     }
-    const [x0, y0] = at(U(c), 1), [x1, y1] = at(U(c + 1), 1);
-    feet += `<path d="M${n2(x0)} ${n2(y0)}C${n2(x0 + 2)} ${n2(y0 + 9)} ${n2(x1 - 2)} ${n2(y1 + 9)} ${n2(x1)} ${n2(y1)}Z" fill="${mono ? "#fff" : "#d99f3d"}" stroke="${line}" stroke-width=".4"/>`;
-    if (c) lines += `M${down(U(c), 0, 1).join("L")}`;
+    if (c) lines += `M${pt(at(a, 0))}L${pt(at(a, 1))}`;
+    for (let r = 0; r < k; r++) {
+      const v = (r + 0.5) / k, [x, y] = [P.cx + m * half(v), P.top + v * P.height + P.sag * (1 - m * m) + P.fold * 0.62];
+      const width = w * half(v) - 5, h = pitch - P.fold - (r ? 1.6 : 4.8);
+      boxes[r * k + c] = { x: x - width / 2, y: y - h / 2 + (r ? 0 : 2.4), w: width, h };
+    }
   }
-  for (let r = 1; r < k; r++) lines += `M${along(-1, 1, r / k).join("L")}`;
+  if (k === 5) body += `<path d="${block(U(2), U(3), 2 / k, 3 / k)}" fill="${mono ? "#000" : "#fffaf0"}"/>`;
+  for (let r = 1; r < k; r++) lines += `M${run(k * 16, (t) => at(-1 + 2 * t, r / k)).join("L")}`;
+  const outline = `M${[...run(80, (t) => at(-1 + 2 * t, 0)), ...run(80, (t) => at(1 - 2 * t, 1))].join("L")}Z`;
 
-  // Icing sugar: a lumpy cap running down the ridges, and a dusting on the first tier.
-  const drips = [...Array(61)].map((_, s) => {
-    const u = 1.07 - (2.14 * s) / 60;
-    const [x, y] = at(u, 0);
-    const wave = Math.abs(Math.sin(((u + 1) * Math.PI * k) / 2));
-    return `${n2(x)} ${n2(y + 1 + (4.4 + 1.6 * Math.sin(u * 5)) * wave ** 0.7)}`;
-  });
-  const [lx, ly] = at(-1.07, 0), [rx, ry] = at(1.07, 0);
-  const cap = `<path d="M${n2(lx)} ${n2(ly + 1)}C${n2(lx - 3)} ${n2(ly - 9)} ${n2(lx + 9)} ${n2(ly - 11)} ${n2(lx + 15)} ${n2(ly - 10)}C${n2(lx + 24)} ${n2(ly - 20)} ${n2(105 - 24)} ${n2(ly - 18)} ${n2(105 - 12)} ${n2(ly - 17)}
-    C${n2(105 - 4)} ${n2(ly - 23)} ${n2(105 + 14)} ${n2(ly - 22)} ${n2(105 + 20)} ${n2(ly - 16)}C${n2(rx - 26)} ${n2(ly - 19)} ${n2(rx - 15)} ${n2(ly - 16)} ${n2(rx - 12)} ${n2(ly - 10)}C${n2(rx - 2)} ${n2(ly - 11)} ${n2(rx + 3)} ${n2(ry - 6)} ${n2(rx)} ${n2(ry + 1)}
-    L${drips.join("L")}Z" fill="#fff" stroke="${mono ? "#000" : "#ecdcc0"}" stroke-width=".45" stroke-linejoin="round"/>
-    ${mono ? "" : `<path d="M${n2(lx + 8)} ${n2(ly - 4)}C${n2(lx + 24)} ${n2(ly - 9)} ${n2(105 - 6)} ${n2(ly - 6)} 105 ${n2(ly - 4)}M112 ${n2(ly - 9)}C126 ${n2(ly - 12)} ${n2(rx - 18)} ${n2(ly - 9)} ${n2(rx - 9)} ${n2(ly - 4)}" fill="none" stroke="#eadfd0" stroke-width="1.1" stroke-linecap="round"/>`}`;
+  // The top: a star seen from slightly above, thick with icing sugar that runs down each ridge.
+  const back = (u) => [P.cx + u * P.topHalf * 0.99, P.top - 11 * (1 - Math.abs(u) ** 2.6) - 5.6 * lobe(u)];
+  const drip = (u) => {
+    const [x, y] = at(u, 0.004);
+    return [x, y + 1 + 3.6 * lobe(u) ** 2.4 * (0.72 + 0.28 * Math.sin(u * 7 + 1))];
+  };
+  const top = `<path d="M${[...run(100, (t) => back(-1 + 2 * t)), ...run(100, (t) => drip(1 - 2 * t))].join("L")}Z" fill="#fff" stroke="${mono ? "#000" : "#e7d3b0"}" stroke-width=".5" stroke-linejoin="round"/>`;
+  // One side of every star point is in soft shade, so the top reads as a star.
+  const centre = [P.cx, P.top - 2];
+  let facets = "", creases = "";
+  for (let c = 0; c < k; c++) {
+    const a = U(c), m = (U(c) + U(c + 1)) / 2;
+    const front = (u) => at(u, 0);
+    for (const edge of [back, front]) {
+      facets += `<path d="M${pt(centre)}L${run(8, (t) => edge(a + (m - a) * t)).join("L")}Z" fill="#efe1c8" fill-opacity="${edge === back ? 0.62 : 0.8}"/>`;
+      creases += `M${pt(centre)}L${pt(edge(m))}`;
+      if (c) creases += `M${pt(centre)}L${pt(edge(a))}`;
+    }
+  }
+  const relief = mono ? `<path d="${creases}" stroke="#000" stroke-width=".25" fill="none"/>` : facets;
   let dust = "";
   if (!mono)
-    for (let i = 0; i < 90; i++) {
-      const u = rand() * 1.96 - 0.98, v = rand() ** 2 * 0.26 + 0.02;
+    for (let i = 0; i < 190; i++) {
+      const u = rand() * 1.96 - 0.98, v = 0.03 + rand() ** 2.2 * 0.5;
       const [x, y] = at(u, v);
-      dust += `<circle cx="${n2(x)}" cy="${n2(y)}" r="${n2(0.2 + rand() * 0.4)}"/>`;
+      dust += `<circle cx="${n2(x)}" cy="${n2(y)}" r="${n2(0.15 + rand() * 0.4)}"/>`;
     }
 
   // Falling sugar, only where the page is free.
-  const cloth = 226;
+  const cloth = 222;
   let snow = "";
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 320; i++) {
     const x = 9 + rand() * 192, y = 14 + rand() * (cloth - 18), r = 0.35 + rand() * 0.85;
     const v = (y - P.top) / P.height;
-    const onCake = v > -0.16 && Math.abs(x - 105) < half(Math.max(0, v)) + 4;
-    const onText = y < 52 && x > 41;
-    if (!onCake && !onText) snow += `<circle cx="${n2(x)}" cy="${n2(y)}" r="${n2(r)}"/>`;
+    const onCake = v > -0.16 && Math.abs(x - 105) < half(Math.max(0, v)) + 3;
+    if (!onCake && !(y < 52 && x > 41)) snow += `<circle cx="${n2(x)}" cy="${n2(y)}" r="${n2(r)}"/>`;
   }
   const w = uid("wall");
   const gl = (t) => [7 + t * 196, 9.5 + 7 * Math.sin(t * Math.PI)];
+  const base = P.top + P.height + P.sag;
   return {
     w: 210, h: 296, boxes,
     svg: `<defs><pattern id="${w}" width="17" height="17" patternUnits="userSpaceOnUse">${star(4, 4, 1.5, "#bb2f3b")}${star(12.5, 12.5, 1.5, "#bb2f3b")}</pattern>
@@ -366,17 +341,17 @@ function drawPandoro({ k, mono }) {
         ${garland(gl, { seed: 9, mono, len: 7.5, step: 0.42 })}
       </g>
       <rect x="6" y="6" width="198" height="284" rx="6" fill="none" stroke="${mono ? "#000" : GOLD}" stroke-width=".8"/>
-      ${ornament(20, 13, 66, 7, GREEN, mono)}${ornament(35, 14, 52, 4.6, GOLD, mono)}${ornament(145, 15, 45, 4.6, GREEN, mono)}${ornament(197.5, 12, 80, 5, GOLD, mono)}
-      <ellipse cx="105" cy="${P.top + P.height + 11}" rx="97" ry="8.5" fill="#fff" stroke="${mono ? "#000" : GOLD}" stroke-width=".9"/>
-      ${mono ? "" : `<ellipse cx="105" cy="${P.top + P.height + 10}" rx="90" ry="6" fill="#ead9c0"/>`}
-      ${feet}${body}${ridges}<path d="${lines}" fill="none" stroke="${line}" stroke-width=".35"/>
-      <path d="M${along(-1, 1, 0).concat(down(1, 0, 1), along(1, -1, 1), down(-1, 1, 0)).join("L")}Z" fill="none" stroke="${line}" stroke-width=".5"/>
-      <g fill="#fff" fill-opacity=".85">${dust}</g>${cap}
+      ${ornament(20, 13, 66, 7, GREEN, mono)}${ornament(35, 14, 52, 4.6, GOLD, mono)}${ornament(145, 15, 45, 4.6, GREEN, mono)}${ornament(197, 12, 82, 5, GOLD, mono)}
+      <ellipse cx="105" cy="${base - 1}" rx="97" ry="13.5" fill="#fff" stroke="${mono ? "#000" : GOLD}" stroke-width=".9"/>
+      ${mono ? "" : `<ellipse cx="105" cy="${base - 1.5}" rx="91" ry="11" fill="#e6d2b4"/>`}
+      ${body}${folds}<path d="${lines}" fill="none" stroke="${line}" stroke-width=".4"/>
+      <path d="${outline}" fill="none" stroke="${line}" stroke-width=".55" stroke-linejoin="round"/>
+      <g fill="#fff" fill-opacity=".9">${dust}</g>${top}${relief}
       ${giftTag(156, 27, 34, 23, mono)}`,
   };
 }
 
-const draw = { jumper: drawJumper, candy: drawCandy, baubles: drawBaubles, pandoro: drawPandoro };
+const draw = { jumper: drawJumper, candy: drawCandy, pandoro: drawPandoro };
 
 window.MB_FESTIVE = { DESIGNS, draw: (id, opts) => draw[id](opts) };
 })();

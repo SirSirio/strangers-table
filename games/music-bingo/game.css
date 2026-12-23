@@ -1921,51 +1921,9 @@ button.cell:active {
   width: 54mm;
 }
 
-/* Baubles */
-.fx-baubles .fx-brand,
-.fx-pandoro .fx-brand {
-  left: 14mm;
-  top: 14mm;
-  font-size: 42pt;
-}
-
-.fx-baubles .fx-tag {
-  left: 15mm;
-  top: 31.5mm;
-  font-size: 11pt;
-  color: #1f5a41;
-}
-
-.fx-baubles .fx-no {
-  left: 161mm;
-  top: 22mm;
-  width: 34mm;
-  height: 22mm;
-}
-
-.fx-baubles .fx-how {
-  left: 14mm;
-  bottom: 9mm;
-  width: 120mm;
-  font-size: 8.5pt;
-}
-
-.fx-baubles .fx-code {
-  right: 14mm;
-  bottom: 9mm;
-}
-
-.fx-baubles .fx-code b,
-.fx-pandoro .fx-code b {
-  font-size: 17pt;
-}
-
-.fx-baubles.fx-mono .fx-tag {
-  color: #000;
-}
-
 /* Pandoro */
 .fx-pandoro .fx-brand {
+  font-size: 42pt;
   left: 45mm;
   top: 27mm;
   color: #fff6e6;
@@ -1990,6 +1948,10 @@ button.cell:active {
   bottom: 12mm;
   width: 120mm;
   font-size: 8.5pt;
+}
+
+.fx-pandoro .fx-code b {
+  font-size: 17pt;
 }
 
 .fx-pandoro .fx-code {
