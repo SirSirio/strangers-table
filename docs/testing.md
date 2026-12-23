@@ -9,6 +9,7 @@ node tools/test/bingo-two.js    # game 1 and game 2: no song twice, progress, co
 node tools/test/bingo-print.js  # all card designs to PDF, checks that titles fit
 node tools/test/rewind.js       # phone game, scanned cards, moved and missing clips, card printing
 node tools/test/rewind-teams.js # Rewind in teams: names, whose turn it is, play again
+node tools/test/rewind-howto.js # the animated rules: right and wrong place, no jumping buttons, clip
 python3 tools/test/rewind-qr.py # scans the printed codes, checks the right answer is behind each
 python3 tools/test/clips.py     # asks Apple for every clip
 ```

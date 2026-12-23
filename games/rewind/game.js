@@ -70,6 +70,8 @@ const ui = {
   size: "large",
   sides: "two",
   look: "color",
+  step: 0, // the animated rules
+  demoSlot: null,
 };
 ui.teams = Math.max(2, ...ui.people.map((x) => x.team + 1));
 const save = () => store.set(KEY, game);
@@ -100,6 +102,12 @@ const STATUS = {
 
 function setClip(state) {
   clip.state = state;
+  const demo = document.querySelector(".hw-play");
+  if (demo) {
+    const on = state === "playing" || state === "loading";
+    demo.querySelector(".hw-play-icon").innerHTML = icon(on ? "pause" : "play");
+    demo.querySelector(".hw-play-label").textContent = state === "error" ? "No sound" : on ? "Pause" : "Play";
+  }
   const box = document.querySelector(".tape");
   if (!box) return;
   box.dataset.state = state;
@@ -509,24 +517,115 @@ function renderCode() {
     </form>`;
 }
 
+/* The rules as a small animated scene. One card (Crazy in Love, 2003) goes through a whole turn, and you place it
+   yourself. The scene stays in the page: a step only changes data-step, and CSS moves everything. */
+
+const DEMO = SONGS.find((s) => s.title === "Crazy in Love");
+const DEMO_LINE = [1984, 1999, 2013];
+const DEMO_RIGHT = 2; // between 1999 and 2013
+const DEMO_SLOTS = ["Before 1984", "Between 1984 and 1999", "Between 1999 and 2013", "After 2013"];
+const DEMO_ROWS = [
+  ["Red team", 0, [1984, 1991, 1999, 2003, 2006, 2010, 2013, 2017]],
+  ["Blue team", 1, [1987, 1995, 1998, 2004, 2009, 2015]],
+];
+const STEPS = [
+  ["Start your line", "Every player or team takes one card and turns it year side up. The other cards stay in a pile, code side up."],
+  ["Scan a card", "Your turn: take the top card and don't look at the back. Point the phone's camera at the code and the song plays, without its title."],
+  ["Now you: where does it go?", "Oldest on the left, newest on the right. Play the song, then tap a place in the line."],
+  ["Turn it over", ""],
+  ["Know the exact year?", "Say it out loud before you turn the card over. If you're right, take an extra card from the pile as a point."],
+  ["First to 8 cards wins", "Finish the round, so everyone gets the same number of turns. In a team, talk it over and take turns with the phone."],
+];
+const decadeOf = (y) => Math.min(3, Math.floor((y - 1980) / 10));
+const yearCard = (y, cls = "", style = "") => `<div class="hw-card hw-year d${decadeOf(y)} ${cls}" style="${style}">${y}</div>`;
+
+function demoText() {
+  if (ui.step !== 3) return STEPS[ui.step][1];
+  return ui.demoSlot === DEMO_RIGHT
+    ? "It's from 2003, so it fits between 1999 and 2013. Right place: the card stays in your line."
+    : "It's from 2003, so it belongs between 1999 and 2013. Wrong place: put the card away. It's the next player's turn.";
+}
+
+function renderHowTo() {
+  const face = `<div class="hw-face">${front(DEMO)}</div>`;
+  return `<section class="howto" aria-labelledby="howto-h">
+      <h2 id="howto-h">How to play</h2>
+      <div class="hw-scene" data-step="${ui.step}" data-slot="${ui.demoSlot ?? ""}" data-right="${ui.demoSlot === DEMO_RIGHT}">
+        <div class="hw-art" aria-hidden="true">
+          <div class="hw-pile">${face}${face}${face}<span>Pile</span></div>
+          <div class="hw-phone"><i class="hw-lens"></i><div class="hw-notes">${icon("music-notes")}${icon("music-notes")}</div><b>Mystery song</b></div>
+          <div class="hw-beam"></div>
+          ${DEMO_LINE.map((y, k) => yearCard(y, `hw-l${k}`)).join("")}
+          <div class="hw-hero"><div class="hw-flip">${face}<div class="hw-back d${DEMO.decade}"><b>${DEMO.year}</b><small>${esc(DEMO.title)}</small></div></div><span class="hw-mark hw-yes">${icon("check")}</span><span class="hw-mark hw-no">${icon("x")}</span></div>
+          <div class="hw-bubble">"2003!"</div>
+          <div class="hw-bonus">${face}<span>+1</span></div>
+          <div class="hw-final">${DEMO_ROWS.map(([name, t, years], row) => `<div class="hw-row t${t}"><p>${teamDot(t)}${name}${row ? "" : icon("trophy")}</p><div>${years.map((y, k) => yearCard(y, "", `--k:${k + row * 2}`)).join("")}</div></div>`).join("")}</div>
+        </div>
+        <div class="hw-slots">${DEMO_SLOTS.map((l, k) => `<button type="button" data-action="demo-slot" data-i="${k}" aria-label="${l}">${icon("plus")}</button>`).join("")}</div>
+        <button class="btn hw-play" type="button" data-action="demo-play"><span class="hw-play-icon">${icon("play")}</span><span class="hw-play-label">Play</span></button>
+      </div>
+      <div class="hw-text" aria-live="polite">
+        <p class="hw-count">Step ${ui.step + 1} of ${STEPS.length}</p>
+        <h3>${STEPS[ui.step][0]}</h3>
+        <p>${demoText()}</p>
+      </div>
+      <div class="hw-nav">
+        <button class="btn btn-ghost" type="button" data-action="demo-back" ${ui.step ? "" : "disabled"}>${icon("arrow-left")} Back</button>
+        <div class="hw-dots" aria-hidden="true">${STEPS.map((_, k) => `<i class="${k === ui.step ? "is-now" : ""}"></i>`).join("")}</div>
+        <button class="btn btn-ghost" type="button" data-action="demo-next">${ui.step === STEPS.length - 1 ? "Again" : "Next"} ${icon("arrow-right")}</button>
+      </div>
+    </section>`;
+}
+
+// Moves the scene without drawing it again, so the cards travel instead of jumping.
+function showStep(step, slot = ui.demoSlot) {
+  ui.step = step;
+  ui.demoSlot = step < 3 ? null : step === 3 ? (slot ?? DEMO_RIGHT) : DEMO_RIGHT;
+  if (step < 2 || step > 3) stopClip();
+  const box = root.querySelector(".howto");
+  if (!box) return;
+  const scene = box.querySelector(".hw-scene");
+  scene.dataset.slot = ui.demoSlot ?? "";
+  scene.dataset.right = ui.demoSlot === DEMO_RIGHT;
+  scene.dataset.step = step;
+  box.querySelector(".hw-count").textContent = `Step ${step + 1} of ${STEPS.length}`;
+  box.querySelector(".hw-text h3").textContent = STEPS[step][0];
+  box.querySelector(".hw-text p:last-child").textContent = demoText();
+  box.querySelector('[data-action="demo-back"]').disabled = !step;
+  box.querySelector('[data-action="demo-next"]').innerHTML = `${step === STEPS.length - 1 ? "Again" : "Next"} ${icon("arrow-right")}`;
+  box.querySelectorAll(".hw-dots i").forEach((d, k) => d.classList.toggle("is-now", k === step));
+}
+
 function renderCards() {
   return `
     <h1>Play with cards</h1>
-    <p class="hint">Print the cards once and keep them. You need one phone to play the songs.</p>
-    <h2>How to play</h2>
-    <ol class="rules">
-      <li>Each player or team takes one card and puts it year side up. That's the start of your line.</li>
-      <li>On your turn, take a card from the pile without turning it over. Scan it and listen.</li>
-      <li>Put it in your line where you think it belongs, oldest to newest.</li>
-      <li>Flip it. Right place: keep it. Wrong place: put it away.</li>
-      <li>Said the exact year out loud before flipping? Take an extra card as a point.</li>
-      <li>First to 8 cards wins. Finish the round, so everyone gets the same number of turns.</li>
-      <li>In teams, one line per team: talk it over, and take turns with the phone. 2 to 4 teams works best.</li>
-    </ol>
+    <p class="hint">Print the cards once and keep them. You need one phone with internet to play the songs.</p>
+    ${renderHowTo()}
     <div class="actions">
       <button class="btn btn-primary btn-block" data-action="go-print">${icon("printer")} Print the cards</button>
       <button class="btn btn-ghost btn-block" data-action="go-code">${icon("play")} Type a card's code</button>
-    </div>`;
+    </div>
+    <details class="hw-short"><summary>All the rules in short</summary>
+      <ol class="rules">
+        <li>Each player or team takes one card and puts it year side up. That's the start of your line.</li>
+        <li>On your turn, take a card from the pile without turning it over. Scan it and listen.</li>
+        <li>Put it in your line where you think it belongs, oldest to newest. The same year can go on either side.</li>
+        <li>Turn it over. Right place: keep it. Wrong place: put it away.</li>
+        <li>Said the exact year out loud before turning it over? Take an extra card as a point.</li>
+        <li>First to 8 cards wins, extra cards included. Finish the round, so everyone gets the same number of turns.</li>
+        <li>In teams, one line per team: talk it over, and take turns with the phone. 2 to 4 teams works best.</li>
+      </ol>
+    </details>`;
+}
+
+// How the paper turns, next to the printer choice: the most common printing mistake is the other edge.
+function sheetFigure() {
+  const cells = (cls) => [...Array(12)].map((_, k) => `<i class="${cls ? `d${[0, 2, 3, 1, 3, 0, 2, 1, 0, 3, 1, 2][k]}` : ""}"></i>`).join("");
+  return ui.sides === "two"
+    ? `<figure class="fig"><div class="fig-stage" aria-hidden="true"><div class="fig-sheet"><div class="fig-side fig-codes">${cells("")}</div><div class="fig-side fig-years">${cells("d")}</div></div></div>
+        <figcaption><b>One sheet, two sides.</b> Codes on the front, years on the back. The paper turns like a page in a book, on its long edge.</figcaption></figure>`
+    : `<figure class="fig"><div class="fig-stage" aria-hidden="true"><div class="fig-fold"><div class="fig-half fig-top"><i></i><b class="fig-paper"></b></div><div class="fig-half fig-low"><i class="d2">2003</i></div></div></div>
+        <figcaption><b>One side only.</b> Cut out each pair and fold it backwards on the dotted line, with the print on the outside. The year ends up behind its own code.</figcaption></figure>`;
 }
 
 /* ---------- Printing ---------- */
@@ -625,7 +724,8 @@ function renderPrint() {
       ${seg("size", [["large", "6 cm, 12 a page"], ["small", "4.7 cm, 24 a page"]], ui.size, "size")}</fieldset>
     <fieldset class="seg"><legend class="label">Printer</legend>
       ${seg("sides", [["two", "Prints both sides"], ["fold", "One side only"]], ui.sides, "sides")}
-      <p class="helper">${ui.sides === "two" ? 'In the print window, choose "Two-sided, flip on long edge". Try one sheet first.' : "Code and answer print next to each other. Fold each pair on the dotted line, then laminate."}</p></fieldset>
+      <p class="helper">${ui.sides === "two" ? 'In the print window, choose "Two-sided, flip on long edge". Try one sheet first.' : "Code and answer print next to each other. Fold each pair on the dotted line, then laminate."}</p>
+      ${sheetFigure()}</fieldset>
     <fieldset class="seg"><legend class="label">Look</legend>
       ${seg("look", [["color", "Colour"], ["mono", "Black & white"]], ui.look, "look")}</fieldset>
     <div class="rc-preview ${ui.look === "mono" ? "mono" : ""}" aria-hidden="true">${front(sample)}${back(sample)}</div>
@@ -709,9 +809,20 @@ function smallestTeam() {
 }
 
 const actions = {
+  "demo-next": () => showStep((ui.step + 1) % STEPS.length),
+  "demo-back": () => showStep(Math.max(0, ui.step - 1)),
+  "demo-slot": (el) => showStep(3, Number(el.dataset.i)),
+  "demo-play": () => {
+    if (clip.id !== DEMO.id) loadClip(DEMO.id);
+    toggleClip(DEMO.id);
+  },
   "go-intro": () => go("intro"),
   "go-setup": () => go("setup"),
-  "go-cards": () => go("cards"),
+  "go-cards": () => {
+    ui.step = 0;
+    ui.demoSlot = null;
+    go("cards");
+  },
   "go-print": () => go("print"),
   "go-code": () => {
     ui.codeError = "";
