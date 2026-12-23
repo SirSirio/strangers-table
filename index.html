@@ -34,7 +34,10 @@
         </svg>
         strangers table
       </a>
-      <a class="icon-btn" href="https://github.com/SirSirio/strangers-table" aria-label="Source code on GitHub" data-icon="github-logo"></a>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost share-open" id="share-open" type="button" aria-haspopup="dialog" data-icon="share-network">Share</button>
+        <a class="icon-btn" href="https://github.com/SirSirio/strangers-table" aria-label="Source code on GitHub" data-icon="github-logo"></a>
+      </div>
     </div>
   </header>
 
@@ -158,7 +161,7 @@
         <div class="tile tile-ink reveal">
           <span class="tile-icon" data-icon="device-mobile"></span>
           <h3>One phone is enough</h3>
-          <p>No app, no accounts, no QR codes. Pass it around the table.</p>
+          <p>No app, no accounts. Pass it around the table.</p>
         </div>
         <div class="tile tile-dots reveal">
           <span class="tile-icon" data-icon="translate"></span>
@@ -184,7 +187,26 @@
     <a href="https://github.com/SirSirio/strangers-table">Open source on GitHub</a>
   </footer>
 
+  <dialog class="share" id="share" aria-labelledby="share-title">
+    <div class="share-card">
+      <div class="share-head">
+        <h2 id="share-title">Scan to play</h2>
+        <button class="icon-btn" id="share-close" type="button" aria-label="Close" data-icon="x"></button>
+      </div>
+      <div class="share-qr" id="share-qr"></div>
+      <div class="share-side">
+        <a class="share-url" id="share-url" href="https://sirsirio.github.io/strangers-table/">sirsirio.github.io/strangers-table</a>
+        <div class="share-actions">
+          <button class="btn btn-primary" id="share-send" type="button" data-icon="share-network" hidden>Share link</button>
+          <button class="btn btn-ghost" id="share-copy" type="button"><span id="share-copy-icon" data-icon="copy"></span>Copy link</button>
+        </div>
+        <p class="share-status" id="share-status" role="status"></p>
+      </div>
+    </div>
+  </dialog>
+
   <script src="assets/js/icons.js" defer></script>
+  <script src="assets/js/qrcode.js" defer></script>
   <script src="assets/js/home.js" defer></script>
 </body>
 </html>

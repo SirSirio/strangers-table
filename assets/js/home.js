@@ -94,6 +94,82 @@ demoNext.addEventListener("click", () => {
 
 renderDemo();
 
+/* ---------- Share the site ---------- */
+
+// Always the public address, also when the page runs from a local copy.
+const SITE_URL = "https://sirsirio.github.io/strangers-table/";
+
+const shareDialog = document.getElementById("share");
+const shareQr = document.getElementById("share-qr");
+const shareLink = document.getElementById("share-url");
+const shareSend = document.getElementById("share-send");
+const shareCopyIcon = document.getElementById("share-copy-icon");
+const shareStatus = document.getElementById("share-status");
+let shareTimer = 0;
+
+function siteQr() {
+  const code = window.qrcode(0, "M");
+  code.addData(SITE_URL);
+  code.make();
+  const n = code.getModuleCount();
+  const quiet = 4;
+  let d = "";
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (!code.isDark(r, c)) continue;
+      const start = c;
+      while (c + 1 < n && code.isDark(r, c + 1)) c++;
+      const w = c - start + 1;
+      d += `M${start + quiet} ${r + quiet}h${w}v1h-${w}z`;
+    }
+  }
+  const size = n + quiet * 2;
+  return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="QR code that opens strangers table"><path d="${d}" fill="#000"/></svg>`;
+}
+
+function setShareStatus(text, copied = false) {
+  clearTimeout(shareTimer);
+  shareStatus.textContent = text;
+  shareCopyIcon.innerHTML = icon(copied ? "check" : "copy");
+  if (copied) shareTimer = setTimeout(() => setShareStatus(""), 3000);
+}
+
+async function copySiteUrl() {
+  setShareStatus("");
+  try {
+    await navigator.clipboard.writeText(SITE_URL);
+    setShareStatus("Link copied", true);
+  } catch {
+    // Select the address so it can still be copied by hand.
+    getSelection().selectAllChildren(shareLink);
+    setShareStatus("Couldn't copy. Press and hold the address.");
+  }
+}
+
+async function shareSite() {
+  setShareStatus("");
+  try {
+    await navigator.share({ title: "strangers table", text: "Party games for any table.", url: SITE_URL });
+  } catch (err) {
+    if (err.name !== "AbortError") await copySiteUrl();
+  }
+}
+
+document.getElementById("share-open").addEventListener("click", () => {
+  if (!shareQr.firstChild) shareQr.innerHTML = siteQr();
+  setShareStatus("");
+  shareDialog.showModal();
+});
+document.getElementById("share-close").addEventListener("click", () => shareDialog.close());
+document.getElementById("share-copy").addEventListener("click", copySiteUrl);
+shareSend.addEventListener("click", shareSite);
+shareSend.hidden = !navigator.share;
+
+// The card fills the dialog, so a click on the dialog itself is a click outside.
+shareDialog.addEventListener("click", (event) => {
+  if (event.target === shareDialog) shareDialog.close();
+});
+
 /* ---------- Scroll reveal ---------- */
 
 const revealEls = document.querySelectorAll(".reveal");

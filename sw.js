@@ -1,6 +1,6 @@
 // Offline support: everything is cached on first visit so games work without Wi-Fi.
 // Bump VERSION whenever you deploy changes, so phones pick up the new files.
-const VERSION = "st-v7";
+const VERSION = "st-v8";
 
 const FILES = [
   "./",
@@ -9,6 +9,7 @@ const FILES = [
   "assets/css/base.css",
   "assets/css/home.css",
   "assets/js/icons.js",
+  "assets/js/qrcode.js",
   "assets/js/home.js",
   "assets/fonts/bricolage-latin.woff2",
   "assets/fonts/bricolage-latin-ext.woff2",
