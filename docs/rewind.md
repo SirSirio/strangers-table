@@ -12,14 +12,19 @@ The rules of "put it in order" games are common property. Name, cassette look an
 
 ## Two ways to play
 
-**Phone.** 2 to 8 players or teams, each with their own line, first to 5, 8 or 10 points. Or together: one line, 3 lives.
+**Phone.** Three modes:
+- **Solo:** 2 to 8 players, each with their own line, first to 5, 8 or 10 points.
+- **Teams:** 2 to 4 teams (red, blue, green, yellow), one line per team. Names are optional, up to 24. New names go to the smallest team, a tap moves a name to the next team, "Mix the teams" shuffles. With names, the app says who in the team holds the phone, taking turns. In the code this is mode `teams`; `team` is the older Together mode.
+- **Together:** one line for everybody, 3 lives.
+
 Right place: keep the song. Exact year as well: 1 extra point. Everyone gets the same number of turns, and a tie means another round. Same year on either side counts as right.
 
-**Printed cards.** QR code on the front, year, title and artist on the back (colour = decade).
+**Printed cards.** QR code on the front, year, title and artist on the back (colour = decade). Italian songs have a small flag on the **front**, so they can be left out without seeing any answer (a white dot in black & white).
+- The cards page explains the rules as an animated scene (`renderHowTo`, `.hw-*`): one card goes through a whole turn, and you place it yourself. A step only changes `data-step`, CSS does the moving. The print page shows how the paper turns or folds (`sheetFigure`).
 - 6.2 cm (12 per page) or 4.7 cm (24 per page); 60, 120 or all cards.
 - Two-sided: the back page is mirrored, so choose "flip on long edge". Or one-sided: front and back next to each other, fold on the dotted line.
 - Smaller sets are spread evenly over the years and are always the same for the same choices, so a lost sheet can be printed again.
-- A scanned code opens `.../games/rewind/#K7Q`: a page that plays the clip and shows nothing else until you tap.
+- A scanned code opens `.../games/rewind/#K7Q`: a page that plays the clip and shows nothing else until you tap. It also links to the rules ("New here? How to play"), so nobody needs to bring them; the back button returns to the same song.
 
 **Printed cards depend on three things:** the site address (`HOME` in `game.js`), the song codes, and this page staying online.
 

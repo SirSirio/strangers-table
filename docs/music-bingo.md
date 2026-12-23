@@ -5,6 +5,7 @@ Folder: `games/music-bingo/`
 | File | Job |
 |---|---|
 | `data.js` | Song lists `[title, artist, year]`, `DATA_VERSION` |
+| `videos.js` | YouTube video id per song, for the play button. Safe to change: codes and cards don't depend on it |
 | `game.js` | Everything else: codes, cards, screens, printing, DJ file |
 | `festive.js` | Artwork for the festive printed cards (SVG, in millimetres) |
 | `game.css` | Styles, including print |
@@ -17,7 +18,9 @@ Folder: `games/music-bingo/`
 - Prizes in order: 1 line, 2 lines, ... and the full card is always last. A 4×4 card has at most 4 prizes.
 - With 45 songs and about 15 cards, the prizes come after about 18, 28, 34 and 41 songs. Full cards come after about 90% of the songs, whatever the number of players.
 - Players use a printed card (numbers 1 to 60) or their phone (1000 to 9999), mixed in one game if they like. The host checks a card by its number.
-- The app doesn't play music. It shows one song at a time, so the host can play too.
+- The app doesn't play music itself. It shows one song at a time, so the host can play too.
+- **"Play in my music app"** opens the phone's share sheet with the song's YouTube Music link; the host picks Metrolist and the song plays. A tapped link opens Chrome instead (tested by the owner). Share only the `url`: Android puts a title or text in front of it and the app can't read it. Metrolist seems to understand links to one video, not searches, so every song has a video id. No share button on most laptops.
+- The ids come from Wikipedia and web search, and were checked with YouTube's oembed (title and channel). Chosen on purpose: Macarena (Bayside Boys Remix), Blue (Gabry Ponte mix), The Man Who Sold the World (MTV Unplugged).
 
 ## No ties
 

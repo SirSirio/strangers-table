@@ -1,6 +1,6 @@
 // Offline support: everything is cached on first visit so games work without Wi-Fi.
 // Bump VERSION whenever you deploy changes, so phones pick up the new files.
-const VERSION = "st-v11";
+const VERSION = "st-v13";
 
 const FILES = [
   "./",
@@ -41,6 +41,7 @@ const FILES = [
   "games/music-bingo/game.css",
   "games/music-bingo/game.js",
   "games/music-bingo/data.js",
+  "games/music-bingo/videos.js",
   "games/music-bingo/festive.js",
 ];
 
