@@ -6,13 +6,9 @@ Last updated: 23 December 2026
 
 - **Home page** with a **Share** button: big QR code, share sheet, copy link. Works offline.
 - **Fake Translation**
-- **Music Bingo**: 328 songs, song list version 5, 5-character codes, printed cards in festive designs, spoiler-free "Save playlist"
+- **Music Bingo**: 328 songs, song list version 5, 6-character codes, printed cards in festive designs, spoiler-free "Save playlist". Since 23 December 2026: 20, 30 or 45 songs with the time shown, no ties between printed cards, and "Make game 2" with other songs
 - **Rewind** (since 23 December 2026): hear a mystery song, place it in your line by year. Phone game plus printable QR cards. 324 songs.
   - First thing to do: the owner checks a clip on a real phone and scans one printed sheet, before printing and laminating the rest.
-
-## Ready on the branch, not published
-
-- Music Bingo: 20, 30 or 45 songs with the time shown (60 is gone), games without ties for printed cards, undo keeps the song order, game code no longer runs off the screen. Waiting for the owner's OK.
 
 ## Coming up
 
@@ -30,6 +26,6 @@ Last updated: 23 December 2026
 
 - Music Bingo shows a few wrong years to the host (they were from memory). Rewind has the checked ones. The big ones: "Pedala" is 2014, not 2008, and "Il vitello dai piedi di balsa" is 1992, not 1999. Fix after the party: "Pedala" changes decade, so the list version has to go up.
 - A line in Music Bingo is a full row. Counting columns and diagonals was discussed; the owner didn't ask for it.
-- Offered, not decided: a second game without songs from the first one; phone cards without ties.
+- Offered, not decided: phone cards without ties.
 - Offered, not decided: replacing the Spotify button in Music Bingo with YouTube Music.
 - Announced on the home page, not started: The Odd Artist, Somewhere Between, Find Someone Who.

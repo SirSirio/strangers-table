@@ -82,14 +82,33 @@ function listWords(words) {
 }
 
 /* ---------- Game codes ----------
-   5 characters = 25 bits: decades (4), card size (1), song list version (3), song sets (2:
-   international, Italian), game length (2), prizes (2), seed (11).
-   Everything a phone needs to rebuild any card is inside the code, so it works offline. */
+   6 characters = 30 bits: decades (4), card size (1), song list version (3), song sets (2:
+   international, Italian), game length (2), prizes (2), split (6), part (1), seed (9).
+   Split and part decide which songs are played: a game 2 has the same split as its game 1 and the other part.
+   Everything a phone needs to rebuild any card is inside the code, so it works offline.
+   Codes of 5 characters (made before 24 December 2026) have an 11-bit seed and no split. They still open. */
 
-const CODE_LEN = 5;
+const CODE_LEN = 6;
+const OLD_CODE_LEN = 5;
+const SPLITS = 64;
+const SEEDS = 512;
+// Mixes the bits (and back), so game 1 and 2 get codes that look different, and a typo is nearly always refused
+// instead of opening another game. Multiplying by an odd number is undone by multiplying with its inverse.
+const MIX = 0x2545f491;
+const UNMIX = (() => {
+  let x = MIX;
+  for (let i = 0; i < 5; i++) x = Math.imul(x, 2 - Math.imul(MIX, x));
+  return x;
+})();
+const LOW30 = 0x3fffffff;
+const mixBy = (n, k) => {
+  const x = Math.imul(n, k) & LOW30;
+  return Math.imul(x ^ (x >>> 15), k) & LOW30;
+};
 
-function encodeCode({ mask, size, ver, sets, len, prizes, seed }) {
-  let n = seed * 16384 + ((prizes << 12) | (len << 10) | (sets << 8) | (ver << 5) | ((size === 4 ? 1 : 0) << 4) | mask);
+function encodeCode({ mask, size, ver, sets, len, prizes, split, part, seed }) {
+  const low = (prizes << 12) | (len << 10) | (sets << 8) | (ver << 5) | ((size === 4 ? 1 : 0) << 4) | mask;
+  let n = mixBy((low << 16) | (split << 10) | (part << 9) | seed, MIX);
   let s = "";
   for (let i = 0; i < CODE_LEN; i++) {
     s = ALPHA[n % 32] + s;
@@ -100,17 +119,26 @@ function encodeCode({ mask, size, ver, sets, len, prizes, seed }) {
 
 function decodeCode(input) {
   const s = String(input || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (!s) return { error: "Type the 5-character code the host is showing." };
-  if (s.length === 4) return { error: "That's a code from an older version of the game. Ask the host for the new 5-character code." };
-  if (s.length !== CODE_LEN) return { error: "Game codes have exactly 5 characters." };
+  if (!s) return { error: "Type the 6-character code the host is showing." };
+  if (s.length === 4) return { error: "That's a code from an older version of the game. Ask the host for a new 6-character code." };
+  if (s.length !== CODE_LEN && s.length !== OLD_CODE_LEN) return { error: "Game codes have 6 characters." };
   let n = 0;
   for (const ch of s) {
     const k = ALPHA.indexOf(ch);
     if (k < 0) return { error: "That's not a game code. Codes never use 0, 1, I or O." };
     n = n * 32 + k;
   }
-  const low = n % 16384;
-  const seed = Math.floor(n / 16384);
+  let low, seed, split, part;
+  if (s.length === OLD_CODE_LEN) {
+    low = n % 16384;
+    seed = Math.floor(n / 16384);
+  } else {
+    n = mixBy(n, UNMIX);
+    low = n >>> 16;
+    split = (n >> 10) & 63;
+    part = (n >> 9) & 1;
+    seed = n & 511;
+  }
   const mask = low & 15;
   const size = (low >> 4) & 1 ? 4 : 5;
   const ver = (low >> 5) & 7;
@@ -122,7 +150,7 @@ function decodeCode(input) {
     // Different song lists would mean different cards, so never guess.
     return { error: "That code doesn't match this version of the game. Check it with the host. If it's right, both of you reload this page with internet, and the host starts a new game." };
   }
-  return { code: s, mask, size, ver, sets, len, prizes, seed };
+  return { code: s, mask, size, ver, sets, len, prizes, split, part, seed };
 }
 
 const decadesOf = (mask) => DECADES.filter((d) => mask & (1 << d.id));
@@ -138,7 +166,21 @@ const cellCount = (size) => size * size;
 // Every phone gets the same pick and order from the code, so a reopened game plays the same songs.
 function deckFor(g) {
   const rand = seeded(hashStr(`${g.code}:deck`));
-  return shuffle(poolFor(g), rand).slice(0, LENGTHS[g.len]);
+  return g.split === undefined ? shuffle(poolFor(g), rand).slice(0, LENGTHS[g.len]) : shuffle(songsFor(g), rand);
+}
+
+// Which songs a game plays. The split puts all songs in one order; game 1 takes them from the front and
+// game 2 from the back. So they only share songs when the mix is too small for both, whatever their settings.
+function songsFor(g) {
+  const all = shuffle(SONGS, seeded(hashStr(`split:${g.split}`)));
+  if (g.part) all.reverse();
+  const pool = new Set(poolFor(g));
+  return all.filter((s) => pool.has(s)).slice(0, LENGTHS[g.len]);
+}
+
+function sharedSongs(a, b) {
+  const first = new Set(songsFor(a));
+  return songsFor(b).filter((s) => first.has(s)).length;
 }
 
 // Card cells: song ids, with null for the free space in the middle of a 5x5 card.
@@ -176,7 +218,7 @@ const firstLineMinutes = (songs) => round5(songs * 0.42 * 1.25);
 
 /* ---------- Games without ties ----------
    The code fixes the song order and every card, so the winners are known before the game starts.
-   A new game tries many seeds and keeps one where no two of its printed cards (1 to n) get a prize on the same song. */
+   A new game tries many codes and keeps one where no two of its printed cards (1 to n) get a prize on the same song. */
 
 // For each prize: after how many songs each of the cards 1 to n gets it.
 function prizeTimes(g, n) {
@@ -200,28 +242,32 @@ const tieCount = (times, n) =>
 
 const tieFree = (g, n) => tieCount(prizeTimes(g, n), n) === 0;
 
-const SEEDS = 2048;
 const SEEDS_TRIED = 400;
+const SEEDS_MAX = 2048;
 
 // No ties comes first. Then: still none if up to 3 of the last cards stay unused, and with more than
 // 5 cards, prizes for different cards. The app never says that last part: players should hope for a second prize.
 const SPREAD_FROM = 6;
-function pickSeed(settings, n) {
+function pickGame(settings, n, first) {
   let best = null;
   const made = new Set(store.get(KEY_MADE, []));
-  const codeOf = (seed) => encodeCode({ ...settings, ver: DATA_VERSION, seed });
-  const seeds = shuffle([...Array(SEEDS).keys()]);
-  for (let i = 0; i < SEEDS; i++) {
+  const any = (k) => Math.floor(Math.random() * k);
+  // A game 2 keeps the split of its game 1. Any other game can use every split.
+  const tries = first
+    ? shuffle([...Array(SEEDS).keys()]).map((seed) => ({ split: first.split, part: 1, seed }))
+    : [...Array(SEEDS_MAX)].map(() => ({ split: any(SPLITS), part: 0, seed: any(SEEDS) }));
+  for (let i = 0; i < tries.length; i++) {
     if (i >= SEEDS_TRIED && best?.ties === 0) break;
-    if (made.has(codeOf(seeds[i]))) continue;
-    const times = prizeTimes(decodeCode(codeOf(seeds[i])), n);
+    const code = encodeCode({ ...settings, ver: DATA_VERSION, ...tries[i] });
+    if (made.has(code)) continue;
+    const times = prizeTimes(decodeCode(code), n);
     const ties = tieCount(times, n);
     let extra = n < SPREAD_FROM ? 0 : times.length - new Set(times.map((t) => t.indexOf(Math.min(...t)))).size;
     for (let less = 1; less <= 3 && n - less >= 2; less++) extra += 2 * tieCount(times, n - less);
-    if (!best || ties < best.ties || (ties === best.ties && extra < best.extra)) best = { seed: seeds[i], ties, extra };
+    if (!best || ties < best.ties || (ties === best.ties && extra < best.extra)) best = { code, ties, extra };
   }
-  store.set(KEY_MADE, [codeOf(best.seed), ...made].slice(0, 30));
-  return best.seed;
+  store.set(KEY_MADE, [best.code, ...made].slice(0, 30));
+  return decodeCode(best.code);
 }
 
 const prizeSteps = (g) => prizesFor(g).map((p) => p.label.toLowerCase()).join(" → ");
@@ -276,6 +322,7 @@ const joinUrl = (code) => `${location.href.split("#")[0].split("?")[0]}#${code}`
 let host = store.get(KEY_HOST, null);
 let card = store.get(KEY_CARD, null);
 if (host && decodeCode(host.code).error) host = null;
+if (host?.other && decodeCode(host.other.code).error) host.other = null;
 if (card && decodeCode(card.code).error) card = null;
 
 let view = "intro"; // intro | setup | reopen | share | call | check | end | print | join | card
@@ -288,6 +335,7 @@ const ui = {
   prizes: 2,
   cards: 10,
   cardsError: "",
+  second: false, // setting up a game 2 for the game being hosted
   joinCode: "",
   joinError: "",
   reopenCode: "",
@@ -308,21 +356,37 @@ const hostGame = () => ({ ...decodeCode(host.code) });
 const called = () => host.order.slice(0, host.pos);
 const current = () => (host.pos ? SONGS[host.order[host.pos - 1]] : null);
 
-// A new game, or (with a seed) the game behind an existing code, e.g. one with printed cards.
-function newHost({ mask, sets, size, len, prizes, seed, cards = 0 }) {
-  const code = encodeCode({ mask, size, ver: DATA_VERSION, sets, len, prizes, seed });
-  const g = decodeCode(code);
+// Host a game: a new one, or the one behind an existing code, e.g. with printed cards.
+// Two games made for one evening are kept together: "other" is the one not on screen, with its own progress.
+function newHost(g, { cards = 0, other = null } = {}) {
   host = {
-    code,
+    code: g.code,
     cards, // how many printed cards the game was made for; 0 if it was opened from a code
     order: deckFor(g).map((s) => s.id),
     pos: 0,
     prize: 0,
     winners: [],
     done: false,
+    other: withoutOther(other),
   };
   saveHost();
 }
+
+function withoutOther(h) {
+  if (!h) return null;
+  const { other, ...rest } = h;
+  return rest;
+}
+
+function switchGame() {
+  host = { ...host.other, other: withoutOther(host) };
+  saveHost();
+}
+
+const isPair = (a, b) => a.split !== undefined && a.split === b.split && a.part !== b.part;
+// 1 or 2 when two games belong together, else 0.
+const gameNo = () => (hostGame().part ? 2 : host.other ? 1 : 0);
+const otherWaiting = () => Boolean(host?.other && !host.other.done);
 
 function joinGame(g) {
   // Phone cards are 1000 to 9999; printed cards use 1 to 60, so they never clash.
@@ -425,13 +489,13 @@ function renderBar() {
     case "intro":
       return home + title("Music Bingo");
     case "setup":
-      return back("go-intro") + title("Host a game");
+      return ui.second ? back("go-share") + title("Game 2") : back("go-intro") + title("Host a game");
     case "join":
       return back("go-intro") + title("Join a game");
     case "reopen":
       return back("go-intro") + title("Host printed cards");
     case "share":
-      return back(host.pos ? "go-call" : "go-intro") + title(`Game ${esc(host.code)}`);
+      return back(host.pos ? "go-call" : "go-intro") + title(gameNo() ? `Game ${gameNo()} of 2` : `Game ${esc(host.code)}`);
     case "print":
       return back("go-share") + title("Print cards");
     case "check":
@@ -482,7 +546,7 @@ function renderIntro() {
 
     <ol class="steps">
       <li><span class="step-icon">${icon("vinyl-record")}</span>
-        <div><strong>Host a game</strong><p>Pick the songs and decades. You get a 5-letter code for the table.</p></div></li>
+        <div><strong>Host a game</strong><p>Pick the songs and decades. You get a 6-letter code for the table.</p></div></li>
       <li><span class="step-icon">${icon("ticket")}</span>
         <div><strong>Grab a card</strong><p>Everyone opens this page and types the code, or plays on a printed card.</p></div></li>
       <li><span class="step-icon">${icon("speaker-high")}</span>
@@ -496,7 +560,9 @@ function renderIntro() {
         hosting
           ? `<button class="btn btn-primary btn-block" data-action="go-call">Back to hosting ${icon("arrow-right")}</button>
              <p class="resume-note">Game ${esc(host.code)}, ${plural(host.pos, "song")} played</p>`
-          : ""
+          : otherWaiting()
+            ? `<button class="btn btn-primary btn-block" data-action="switch-game">Host game ${gameNo() === 1 ? 2 : 1} ${icon("arrow-right")}</button>`
+            : ""
       }
       ${
         card
@@ -519,8 +585,8 @@ function renderReopen() {
     <form class="stack" data-form="reopen" novalidate>
       <div class="field">
         <label class="label" for="reopen-code">Game code</label>
-        <input class="input code-input" id="reopen-code" name="code" maxlength="5" autocomplete="off" autocorrect="off"
-          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QXM"
+        <input class="input code-input" id="reopen-code" name="code" maxlength="6" autocomplete="off" autocorrect="off"
+          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QXM4"
           value="${esc(ui.reopenCode)}" aria-describedby="reopen-err" ${ui.reopenError ? 'aria-invalid="true"' : ""}>
         <p class="field-error" id="reopen-err" role="alert">${esc(ui.reopenError)}</p>
       </div>
@@ -532,6 +598,9 @@ function renderReopen() {
 
 /* ----- Host setup ----- */
 
+const repeatNote = (n) =>
+  n ? `${plural(n, "song")} from game 1 will come back: this mix is too small for two games. Add songs or decades, or pick a shorter game.` : "No songs from game 1.";
+
 function renderSetup() {
   const count = poolFor({ mask: ui.mask, sets: ui.sets }).length;
   const need = songsNeeded(ui.size);
@@ -540,9 +609,15 @@ function renderSetup() {
   if (!ui.sets) note = "Pick at least one kind of song.";
   else if (!ui.mask) note = "Pick at least one decade.";
   else if (count < need) note = `Only ${count} songs: a ${ui.size} × ${ui.size} card needs ${need}. Pick more decades${ui.size === 5 && count >= songsNeeded(4) ? " or a 4 × 4 card" : ""}.`;
+  const repeats = ui.second && !note ? sharedSongs(hostGame(), { ...hostGame(), part: 1, mask: ui.mask, sets: ui.sets, len: ui.len }) : 0;
   return `
-    <h1>Set up the music</h1>
-    <p class="hint">You're the DJ. Players join on their own phones with the code you get next, or on printed cards.</p>
+    ${
+      ui.second
+        ? `<h1>Set up game 2</h1>
+    <p class="hint">Same choices as game 1. Change what you like: it gets its own code and its own cards.</p>`
+        : `<h1>Set up the music</h1>
+    <p class="hint">You're the DJ. Players join on their own phones with the code you get next, or on printed cards.</p>`
+    }
 
     <fieldset class="speakers">
       <legend class="label">Which songs?</legend>
@@ -578,6 +653,7 @@ function renderSetup() {
         }).join("")}
       </div>
       <p class="helper">With 1 minute per song, plus time to change songs and check winners. The first line comes after about ${firstLineMinutes(songs)} minutes.</p>
+      ${ui.second && !note ? `<p class="repeat-note ${repeats ? "is-some" : ""}" role="status">${icon(repeats ? "lightbulb" : "check-circle")}<span>${esc(repeatNote(repeats))}</span></p>` : ""}
     </fieldset>
 
     <fieldset class="seg">
@@ -620,7 +696,7 @@ function renderSetup() {
     </fieldset>
 
     <div class="actions sticky-actions">
-      <button class="btn btn-primary btn-block" data-action="create" ${note ? "disabled" : ""}>Get a game code ${icon("arrow-right")}</button>
+      <button class="btn btn-primary btn-block" data-action="create" ${note ? "disabled" : ""}>${ui.second ? "Get game 2" : "Get a game code"} ${icon("arrow-right")}</button>
     </div>`;
 }
 
@@ -635,6 +711,7 @@ function tieNote(g, n) {
 
 function renderShare() {
   const g = hostGame();
+  const repeats = host.other ? sharedSongs(g, decodeCode(host.other.code)) : 0;
   return `
     <div class="share">
       <p class="pass-kicker">Everyone, open strangers table, pick Music Bingo, tap Join and type</p>
@@ -644,6 +721,7 @@ function renderShare() {
         <li>${icon("ticket")} ${g.size} × ${g.size} cards, ${host.order.length} songs, about ${gameMinutes(host.order.length)} minutes</li>
         <li>${icon("trophy")} ${esc(prizeSteps(g))}</li>
         ${host.cards > 1 ? `<li>${icon("check-circle")} ${esc(tieNote(g, host.cards))}</li>` : ""}
+        ${host.other ? `<li>${icon("vinyl-record")} ${repeats ? `${plural(repeats, "song")} also in` : "No songs from"} game ${gameNo() === 1 ? 2 : 1}</li>` : ""}
       </ul>
       <p class="share-note">Each phone gets its own card with a number. Write down a winner's number when they shout Bingo, you check it here. "Save playlist" downloads the game as a file that works offline. It shows one song at a time, so you can play too.</p>
     </div>
@@ -654,6 +732,14 @@ function renderShare() {
         <button class="btn btn-ghost-dark" data-action="go-print">${icon("printer")} Print cards</button>
       </div>
       <button class="btn btn-ghost-dark btn-block" data-action="save-playlist">${icon("music-notes")} Save playlist</button>
+      ${
+        host.other
+          ? `<button class="btn btn-ghost-dark btn-block" data-action="switch-game">${icon("vinyl-record")} Go to game ${gameNo() === 1 ? 2 : 1}, code ${esc(host.other.code)}</button>
+             ${g.part && !host.pos ? `<button class="btn btn-text btn-block share-redo" data-action="redo-second">Change game 2</button>` : ""}`
+          : g.part === 0
+            ? `<button class="btn btn-ghost-dark btn-block" data-action="make-second">${icon("plus")} Make game 2, with other songs</button>`
+            : ""
+      }
       <p class="share-status" role="status">${esc(ui.shareNote)}</p>
     </div>`;
 }
@@ -830,7 +916,8 @@ function renderEnd() {
         : ""
     }
     <div class="actions">
-      <button class="btn btn-primary btn-block" data-action="go-setup">Host another game ${icon("arrow-right")}</button>
+      ${otherWaiting() ? `<button class="btn btn-primary btn-block" data-action="switch-game">Go to game ${gameNo() === 1 ? 2 : 1} ${icon("arrow-right")}</button>` : ""}
+      <button class="btn ${otherWaiting() ? "btn-ghost" : "btn-primary"} btn-block" data-action="go-setup">Host another game ${otherWaiting() ? "" : icon("arrow-right")}</button>
       <button class="btn btn-ghost btn-block" data-action="go-intro">Done</button>
     </div>`;
 }
@@ -928,9 +1015,12 @@ const renderAnyCard = (g, no, cells) =>
 
 // A card from another game with the same settings, for the preview.
 function sampleCells(g) {
-  const seed = (g.seed + 1) % 2048;
-  return buildCard(decodeCode(encodeCode({ ...g, seed })), 1);
+  const split = ((g.split ?? g.seed) + 1) % SPLITS;
+  return buildCard(decodeCode(encodeCode({ ...g, split, part: 0, seed: 0 })), 1);
 }
+
+// Printed next to the code, so the cards of two games don't get mixed up.
+const gameLabel = () => (gameNo() ? `Game ${gameNo()}` : "Game");
 
 const tile = (s, cls = "", style = "") =>
   `<div class="pc-c ${cls}" ${style ? `style="${style}"` : ""}><span class="pc-t">${words(tileTitle(s.title))}</span><span class="pc-a">${esc(s.artist)}</span></div>`;
@@ -943,7 +1033,7 @@ function renderPrintCard(g, no, style, cells = buildCard(g, no)) {
       <p class="pc-brand"><span>Music</span><span>Bingo</span></p>
       <div class="pc-no"><small>Card</small><b>${no}</b></div>
       <dl class="pc-meta">
-        <div><dt>Game</dt><dd>${esc(g.code)}</dd></div>
+        <div><dt>${gameLabel()}</dt><dd>${esc(g.code)}</dd></div>
         <div><dt>Songs</dt><dd>${esc(setLabel(g.sets))}<br>${esc(decadeLabel(g.mask))}</dd></div>
       </dl>
       <span class="pc-fill" aria-hidden="true"></span>
@@ -980,7 +1070,7 @@ function renderFestiveCard(g, no, style, id, cells = buildCard(g, no)) {
     <p class="fx-brand">Music Bingo</p>
     <p class="fx-tag">Buone feste</p>
     <div class="fx-no"><small>Card</small><b>${no}</b></div>
-    <p class="fx-code"><small>Game</small> <b>${esc(g.code)}</b></p>
+    <p class="fx-code"><small>${gameLabel()}</small> <b>${esc(g.code)}</b></p>
     ${songs}
     <ol class="pc-how fx-how">${howToWin(g).map((x) => `<li>${x}</li>`).join("")}</ol>
   </section>`;
@@ -1036,9 +1126,12 @@ function scalePreview() {
 }
 
 function printPreview() {
-  if (!root.querySelector(".pc-preview")) return;
-  scalePreview();
+  const inner = root.querySelector(".pc-scale");
+  if (!inner) return;
+  // Measure at full size: scaled down, every word seems to fit.
+  inner.style.transform = "none";
   fitPrint(root);
+  scalePreview();
 }
 
 async function printCards(n) {
@@ -1076,6 +1169,7 @@ function playlistHtml() {
   const at = new Map(deck.map((s, i) => [s.id, i]));
   const data = {
     code: g.code,
+    label: gameLabel(),
     size: g.size,
     mix: mixLabel(g),
     prizes: prizesFor(g).map((p) => ({ lines: p.lines, label: p.label, short: p.short })),
@@ -1090,7 +1184,7 @@ function playlistHtml() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Music Bingo, game ${esc(g.code)}</title>
+<title>Music Bingo, ${gameLabel().toLowerCase()} ${esc(g.code)}</title>
 <style>
 :root{color-scheme:light;--ink:#231815;--muted:#6b5c55;--line:#e2d5c1;--card:#fffaf0;--red:#a81d2b;--green:#1f5a41;--gold:#f0c56a}
 *{box-sizing:border-box}
@@ -1156,7 +1250,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) +
 const song = (n) => D.deck[D.order[n]];
 
 function draw() {
-  $("code").textContent = "Game " + D.code;
+  $("code").textContent = D.label + " " + D.code;
   $("steps").innerHTML = D.prizes.map((p, i) => '<li class="' + (i < S.prize ? "past" : i === S.prize ? "now" : "") + '">' + esc(p.label) + "</li>").join("");
   const s = S.pos ? song(S.pos - 1) : null;
   const over = S.prize >= D.prizes.length;
@@ -1230,7 +1324,7 @@ function savePlaylist() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `music-bingo-${host.code}.html`;
+  a.download = `music-bingo-${gameNo() ? `game-${gameNo()}-` : ""}${host.code}.html`;
   document.body.append(a);
   a.click();
   a.remove();
@@ -1246,8 +1340,8 @@ function renderJoin() {
     <form class="stack" data-form="join" novalidate>
       <div class="field">
         <label class="label" for="join-code">Game code</label>
-        <input class="input code-input" id="join-code" name="code" maxlength="5" autocomplete="off" autocorrect="off"
-          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QXM"
+        <input class="input code-input" id="join-code" name="code" maxlength="6" autocomplete="off" autocorrect="off"
+          autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="K7QXM4"
           value="${esc(ui.joinCode)}" aria-describedby="join-err" ${ui.joinError ? 'aria-invalid="true"' : ""}>
         <p class="field-error" id="join-err" role="alert">${esc(ui.joinError)}</p>
       </div>
@@ -1362,9 +1456,32 @@ function setSize(size) {
   if (size === 4 && PRIZE_COUNTS[ui.prizes] === 5) ui.prizes = 2;
 }
 
+function setupSecond(g, cards = host.cards) {
+  Object.assign(ui, { second: true, mask: g.mask, sets: g.sets, len: LENGTHS_OFFERED.includes(g.len) ? g.len : 1, wantSize: g.size, prizes: g.prizes, cards: cards || ui.cards, cardsError: "" });
+  setSize(g.size);
+  go("setup");
+}
+
 const actions = {
   "go-intro": () => go("intro"),
-  "go-setup": () => go("setup"),
+  "go-setup": () => {
+    ui.second = false;
+    go("setup");
+  },
+  // Game 2 starts from the choices of game 1.
+  "make-second": () => setupSecond(hostGame()),
+  "redo-second": () => {
+    const g = hostGame();
+    const cards = host.cards;
+    switchGame();
+    setupSecond(g, cards);
+  },
+  "switch-game": () => {
+    switchGame();
+    ui.shareNote = "";
+    if (host.cards) ui.printCount = host.cards;
+    go("share");
+  },
   "save-playlist": () => savePlaylist(),
   "go-reopen": () => {
     ui.reopenError = "";
@@ -1444,7 +1561,7 @@ const actions = {
     const okCards = Number.isInteger(cards) && cards >= 1 && cards <= PRINT_MAX;
     ui.cardsError = okCards ? "" : `Type a number from 1 to ${PRINT_MAX}.`;
     if (!okCards) return render({ focus: "#cards-n" });
-    if (host && !host.done && host.pos > 0) {
+    if (!ui.second && host && !host.done && host.pos > 0) {
       const ok = await confirmBox({
         title: "Start a new game?",
         body: `Game ${host.code} is still going. To come back to it later, use "Host a game you printed" with code ${host.code}.`,
@@ -1453,7 +1570,9 @@ const actions = {
       if (!ok) return;
     }
     const settings = { mask: ui.mask, sets: ui.sets, size: ui.size, len: ui.len, prizes: ui.prizes };
-    newHost({ ...settings, seed: pickSeed(settings, cards), cards });
+    const first = ui.second ? hostGame() : null;
+    newHost(pickGame(settings, cards, first), { cards, other: first && host });
+    ui.second = false;
     ui.printCount = cards;
     ui.shareNote = "";
     go("share");
@@ -1637,11 +1756,14 @@ root.addEventListener("submit", async (e) => {
       return;
     }
     ui.reopenError = "";
+    if (host?.other?.code === g.code && !host.other.done) switchGame();
     if (host && host.code === g.code && !host.done) {
       go(host.pos ? "call" : "share");
       return;
     }
-    if (host && !host.done && host.pos > 0) {
+    // Game 1 and 2 of the same evening stay together, so nothing gets lost.
+    const other = !host ? null : host.code === g.code ? host.other : isPair(hostGame(), g) ? host : host.other && isPair(decodeCode(host.other.code), g) ? host.other : null;
+    if (!other && host && !host.done && host.pos > 0) {
       const ok = await confirmBox({
         title: `Switch to game ${g.code}?`,
         body: `Game ${host.code} is still going. You can come back to it later with its code.`,
@@ -1649,7 +1771,7 @@ root.addEventListener("submit", async (e) => {
       });
       if (!ok) return;
     }
-    newHost(g);
+    newHost(g, { other });
     ui.shareNote = "";
     go("share");
     return;
@@ -1683,7 +1805,7 @@ root.addEventListener("submit", async (e) => {
 
 /* ---------- Boot ---------- */
 
-// A shared link (…/music-bingo/#K7QX) opens straight on the join screen.
+// A shared link (…/music-bingo/#K7QXM4) opens straight on the join screen.
 function fromHash() {
   const code = decodeURIComponent(location.hash.slice(1));
   if (!code) return false;

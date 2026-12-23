@@ -433,6 +433,19 @@ textarea.input {
   transition: background-color 200ms ease, color 200ms ease;
 }
 
+.repeat-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 15.5px;
+}
+
+.repeat-note svg {
+  flex: none;
+  margin-top: 1px;
+}
+
 .seg-tall .seg-opt span {
   min-height: 58px;
   align-content: center;
@@ -633,12 +646,12 @@ textarea.input {
 
 .code-input {
   font-family: var(--font-display);
-  font-size: 40px;
+  font-size: clamp(32px, 9.5vw, 40px);
   font-weight: 800;
-  letter-spacing: 0.25em;
+  letter-spacing: 0.16em;
   text-align: center;
   text-transform: uppercase;
-  padding-left: calc(16px + 0.25em);
+  padding-left: calc(16px + 0.16em);
 }
 
 /* ---------- Share the code (accent screen) ---------- */
@@ -659,7 +672,7 @@ textarea.input {
 }
 
 .code {
-  font-size: clamp(2.9rem, 17.5vw, 6rem) !important; /* 5 wide letters (M, W) still fit */
+  font-size: clamp(2.5rem, 14.4vw, 5.6rem) !important; /* 6 wide letters (M, W) still fit */
   letter-spacing: 0.04em;
   line-height: 0.95;
   font-variant-numeric: tabular-nums;
@@ -1836,10 +1849,20 @@ button.cell:active {
   text-align: center;
 }
 
-.fx-no small,
-.fx-code small {
+.fx-no small {
   font-size: 7.5pt;
   font-weight: 700;
+}
+
+.fx-code {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.fx-code small {
+  font-size: 9.5pt;
+  font-weight: 800;
 }
 
 .fx-no b {
@@ -1885,7 +1908,8 @@ button.cell:active {
 
 .fx-jumper .fx-code {
   right: 141mm;
-  top: 89.4mm;
+  top: 86.4mm;
+  text-align: right;
 }
 
 .fx-jumper .fx-how {
@@ -1924,7 +1948,7 @@ button.cell:active {
 
 .fx-candy .fx-code {
   left: 47mm;
-  top: 53.4mm;
+  top: 50.4mm;
 }
 
 .fx-candy .fx-how {
@@ -1967,6 +1991,7 @@ button.cell:active {
 }
 
 .fx-pandoro .fx-code {
+  text-align: right;
   right: 14mm;
   bottom: 12mm;
 }
