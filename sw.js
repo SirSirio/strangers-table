@@ -35,6 +35,7 @@ const FILES = [
   "games/music-bingo/game.css",
   "games/music-bingo/game.js",
   "games/music-bingo/data.js",
+  "games/music-bingo/videos.js",
   "games/music-bingo/festive.js",
 ];
 

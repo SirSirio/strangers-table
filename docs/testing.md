@@ -6,6 +6,7 @@ There's no test framework: small Playwright scripts in `tools/test/` that use th
 node tools/test/bingo.js        # a full game, DJ file, reopening from a code
 node tools/test/bingo-ties.js   # plays many games: no two printed cards may win together
 node tools/test/bingo-two.js    # game 1 and game 2: no song twice, progress, codes, typos
+node tools/test/bingo-play.js   # play buttons, in the app and in the saved playlist; ids match the song list
 node tools/test/bingo-print.js  # all card designs to PDF, checks that titles fit
 node tools/test/rewind.js       # phone game, scanned cards, moved and missing clips, card printing
 node tools/test/rewind-teams.js # Rewind in teams: names, whose turn it is, play again

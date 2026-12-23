@@ -2,9 +2,11 @@
 const { icon } = window.STIcons;
 const { DATA_VERSION, DECADES, SETS, SONGS } = window.MB_DATA;
 const FESTIVE = window.MB_FESTIVE;
+const VIDEOS = window.MB_VIDEOS || {}; // "title|artist": YouTube video id
 
 const KEY_HOST = "st.mb.host.v1";
 const KEY_CARD = "st.mb.card.v1";
+const KEY_SHARED = "st.mb.shared.v1"; // set once a song was shared to a music app: the helper line can go
 const KEY_MADE = "st.mb.made.v1"; // codes of the last games made here, so a second game is never the same one
 
 const ALPHA = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"; // no 0, 1, I or O: easy to read out loud
@@ -310,10 +312,33 @@ const words = (title) =>
     .map((w) => w.split(/(?<=-)(?=.)/).map((part) => `<span class="w">${part}</span>`).join(""))
     .join(" ");
 
-const songUrl = {
-  spotify: (s) => `https://open.spotify.com/search/${encodeURIComponent(`${s.title} ${s.artist}`)}`,
-  youtube: (s) => `https://www.youtube.com/results?search_query=${encodeURIComponent(`${s.title} ${s.artist}`)}`,
-};
+/* ---------- Playing a song in a music app ----------
+   Metrolist and similar apps play a shared link at once, but a tapped link opens in the browser.
+   They only understand links to one video, not searches: a song without a video id has no share button.
+   The saved playlist uses these two functions too, so they can't use anything else from this file. */
+
+function musicUrl(title, artist, video) {
+  return `https://music.youtube.com/${video ? `watch?v=${video}` : `search?q=${encodeURIComponent(`${title} ${artist}`)}`}`;
+}
+
+async function shareLink(url) {
+  try {
+    // Only the link: Android puts a title or text in front of it, and then the app can't read it.
+    await navigator.share({ url });
+    return true;
+  } catch (err) {
+    // Closing the list or tapping twice isn't a problem. Anything else: open the link instead.
+    if (!err || (err.name !== "AbortError" && err.name !== "InvalidStateError")) {
+      const tab = window.open(url, "_blank");
+      if (tab) tab.opener = null;
+      else location.href = url;
+    }
+    return false;
+  }
+}
+
+const videoOf = (s) => VIDEOS[`${s.title}|${s.artist}`] || "";
+const songUrl = (s) => musicUrl(s.title, s.artist, videoOf(s));
 
 const joinUrl = (code) => `${location.href.split("#")[0].split("?")[0]}#${code}`;
 
@@ -748,6 +773,7 @@ function renderShare() {
 
 function renderCall() {
   const song = current();
+  const canShare = song && videoOf(song) && navigator.share;
   const prize = prizesFor(hostGame())[host.prize];
   const left = host.order.length - host.pos;
   const played = called()
@@ -763,9 +789,10 @@ function renderCall() {
         <p class="now-year">${song.year}</p>
       </article>
       <div class="play-links">
-        <a class="btn btn-ghost btn-sm" href="${songUrl.spotify(song)}" target="_blank" rel="noopener">${icon("spotify-logo")} Spotify</a>
-        <a class="btn btn-ghost btn-sm" href="${songUrl.youtube(song)}" target="_blank" rel="noopener">${icon("youtube-logo")} YouTube</a>
+        ${canShare ? `<button class="btn btn-ink btn-block" type="button" data-action="play-song" data-id="${song.id}">${icon("share-network")} Play in my music app</button>` : ""}
+        <a class="btn btn-ghost btn-sm" href="${esc(songUrl(song))}" target="_blank" rel="noopener">${icon("youtube-logo")} YouTube Music</a>
         <button class="btn btn-ghost btn-sm" type="button" data-action="copy" data-id="${song.id}">${icon("copy")} <span>Copy</span></button>
+        ${canShare && !store.get(KEY_SHARED, false) ? `<p class="play-hint">Choose Metrolist or another music app in the list.</p>` : ""}
       </div>`
     : `<article class="now now-empty">
         <span class="now-icon">${icon("vinyl-record")}</span>
@@ -1173,12 +1200,12 @@ function playlistHtml() {
     size: g.size,
     mix: mixLabel(g),
     prizes: prizesFor(g).map((p) => ({ lines: p.lines, label: p.label, short: p.short })),
-    deck: deck.map((s) => [s.title, s.artist, s.year]),
+    deck: deck.map((s) => [s.title, s.artist, s.year, videoOf(s)]),
     order: host.order.map((id) => at.get(id)),
     start: { pos: host.pos, prize: host.prize, winners: host.winners },
   };
   const packed = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
-  const fns = [hashStr, seeded, shuffle].map((f) => f.toString()).join("\n");
+  const fns = [hashStr, seeded, shuffle, musicUrl, shareLink].map((f) => f.toString()).join("\n");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1202,8 +1229,11 @@ header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
 button,.btn{font:700 17px system-ui,-apple-system,"Segoe UI",sans-serif;border:0;border-radius:99px;min-height:50px;padding:0 20px;cursor:pointer;color:var(--ink);background:#eadcc4;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 button:active,.btn:active{transform:translateY(1px)}
 :focus-visible{outline:3px solid var(--green);outline-offset:2px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:8px;margin-top:10px}
+.two>*{padding:0 8px}
 .big{width:100%;min-height:62px;font-size:20px;margin-top:10px;background:var(--green);color:#fff}
+.play{width:100%;margin-top:10px;background:var(--ink);color:#fff}
+.hint{text-align:center;text-wrap:balance;margin:8px 0 0}
 .quiet{background:none;color:var(--muted);text-decoration:underline;min-height:44px;font-size:15px;font-weight:600}
 .box{background:var(--card);border-radius:20px;padding:18px;margin-top:18px}
 h2{font-size:19px;margin:0 0 10px}
@@ -1248,6 +1278,7 @@ const $ = (id) => document.getElementById(id);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const song = (n) => D.deck[D.order[n]];
+const shared = () => { try { return localStorage.getItem("mb.dj.shared"); } catch {} };
 
 function draw() {
   $("code").textContent = D.label + " " + D.code;
@@ -1257,7 +1288,12 @@ function draw() {
   $("song").innerHTML = s
     ? "<small>Song " + S.pos + " of " + D.order.length + "</small><h1>" + esc(s[0]) + "</h1><p>" + esc(s[1]) + ", " + s[2] + "</p>"
     : "<small>" + D.order.length + " songs ready</small><h1>Ready when you are</h1><p>You see one song at a time, so you can play too.</p>";
-  $("links").innerHTML = s ? '<div class="two"><button type="button" id="copy">Copy song</button><a class="btn" target="_blank" rel="noopener" href="https://music.youtube.com/search?q=' + encodeURIComponent(s[0] + " " + s[1]) + '">YouTube Music</a></div>' : "";
+  const canShare = s && s[3] && navigator.share;
+  $("links").innerHTML = s
+    ? (canShare ? '<button type="button" class="play" id="play">Play in my music app</button>' : "") +
+      '<div class="two"><a class="btn" target="_blank" rel="noopener" href="' + esc(musicUrl(s[0], s[1], s[3])) + '">YouTube Music</a><button type="button" id="copy">Copy song</button></div>' +
+      (canShare && !shared() ? '<p class="note hint">Choose Metrolist or another music app in the list.</p>' : "")
+    : "";
   $("next").textContent = over ? "That's the game!" : S.pos >= D.order.length ? "That was the last song" : S.pos ? "Next song" : "Show the first song";
   $("next").disabled = over || S.pos >= D.order.length;
   $("next").style.opacity = $("next").disabled ? 0.5 : 1;
@@ -1296,6 +1332,10 @@ document.addEventListener("click", async (e) => {
   if (id === "next") { S.pos++; save(); $("result").innerHTML = ""; draw(); scrollTo(0, 0); }
   if (id === "back" && S.pos) { S.pos--; save(); $("result").innerHTML = ""; draw(); }
   if (id === "win") { S.winners.push({ prize: S.prize, card: Number(e.target.dataset.no), at: S.pos }); S.prize++; save(); $("result").innerHTML = ""; $("no").value = ""; draw(); scrollTo(0, 0); }
+  if (id === "play") {
+    const s = song(S.pos - 1);
+    if (await shareLink(musicUrl(s[0], s[1], s[3]))) try { localStorage.setItem("mb.dj.shared", "1"); } catch {}
+  }
   if (id === "copy") {
     const s = song(S.pos - 1), text = s[0] + " - " + s[1];
     let ok = false;
@@ -1512,6 +1552,9 @@ const actions = {
     const bit = Number(el.value);
     ui.sets = el.checked ? ui.sets | bit : ui.sets & ~bit;
     render({ focus: `input[name="set"][value="${el.value}"]` });
+  },
+  "play-song": async (el) => {
+    if (await shareLink(songUrl(SONGS[Number(el.dataset.id)]))) store.set(KEY_SHARED, true);
   },
   copy: async (el) => {
     const s = SONGS[Number(el.dataset.id)];

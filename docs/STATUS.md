@@ -10,6 +10,11 @@ Last updated: 23 December 2026
 - **Rewind** (since 23 December 2026): hear a mystery song, place it in your line by year. Phone game plus printable QR cards. 324 songs.
   - First thing to do: the owner checks a clip on a real phone and scans one printed sheet, before printing and laminating the rest.
 
+## Ready on the branch, not published
+
+- Music Bingo: "Play in my music app" button (share to Metrolist), a direct link for all 328 songs. Spotify button gone.
+- Rewind: team mode, animated rules on the cards page, pictures of how the paper turns or folds.
+
 ## Coming up
 
 - **New Year's Eve party (31 December 2026).** The owner makes the Music Bingo games on the site and prints them in advance. Nothing is printed yet (23 December). Leaning towards two short games instead of a long one.
@@ -20,6 +25,7 @@ Last updated: 23 December 2026
 
 - Printing on a real printer (only PDFs from a test browser).
 - Rewind clips on a real iPhone or Android phone. The addresses were all checked, but the test browser can't play Apple's audio format.
+- "Play in my music app" from the app and from a saved playlist file (there the button may not show). Songs to listen to once: Vamos a la playa, La terra dei cachi, Relax.
 - The phone's share sheet, and scanning a laminated card (glare).
 
 ## Ideas and open points
@@ -27,5 +33,5 @@ Last updated: 23 December 2026
 - Music Bingo shows a few wrong years to the host (they were from memory). Rewind has the checked ones. The big ones: "Pedala" is 2014, not 2008, and "Il vitello dai piedi di balsa" is 1992, not 1999. Fix after the party: "Pedala" changes decade, so the list version has to go up.
 - A line in Music Bingo is a full row. Counting columns and diagonals was discussed; the owner didn't ask for it.
 - Offered, not decided: phone cards without ties.
-- Offered, not decided: replacing the Spotify button in Music Bingo with YouTube Music.
+- Discussed, not asked for: 30-second clips inside Music Bingo, like in Rewind.
 - Announced on the home page, not started: The Odd Artist, Somewhere Between, Find Someone Who.
