@@ -10,6 +10,10 @@ Last updated: 23 December 2026
 - **Rewind** (since 23 December 2026): hear a mystery song, place it in your line by year. Phone game plus printable QR cards. 324 songs. Team mode, animated rules on the cards page and behind every scanned card, pictures of how the paper turns or folds.
   - First thing to do: the owner checks a clip on a real phone and scans one printed sheet, before printing and laminating the rest.
 
+## Ready on the branch, not published
+
+- Rewind: a small Italian flag on the front of Italian cards. The owner prints after this is live.
+
 ## Coming up
 
 - **New Year's Eve party (31 December 2026).** The owner makes the Music Bingo games on the site and prints them in advance. Nothing is printed yet (23 December). Leaning towards two short games instead of a long one.

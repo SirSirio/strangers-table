@@ -681,8 +681,10 @@ function qr(id) {
   return qrCache.get(id);
 }
 
+// Italian songs carry a small flag on the code side: you can leave them out without seeing an answer.
+const FLAG = `<i class="rc-flag"></i>`;
 const front = (s, style = "") =>
-  `<div class="rc rc-front" style="${style}"><div class="rc-in"><div class="rc-name">Rewind</div><div class="rc-mid">${REEL}${qr(s.id)}${REEL}</div><div class="rc-foot"><span>Scan and listen</span><b>${s.id}</b></div></div></div>`;
+  `<div class="rc rc-front" style="${style}"><div class="rc-in"><div class="rc-name">Rewind${s.set === 1 ? FLAG : ""}</div><div class="rc-mid">${REEL}${qr(s.id)}${REEL}</div><div class="rc-foot"><span>Scan and listen</span><b>${s.id}</b></div></div></div>`;
 const back = (s, style = "") =>
   `<div class="rc rc-back" style="${style}"><div class="rc-in ${ui.look === "color" ? `d${s.decade}` : ""}"><div class="rc-artist"><span>${esc(s.artist)}</span></div><div class="rc-year">${s.year}</div><div class="rc-title"><span>${esc(s.title)}</span></div><div class="rc-id">${s.id}</div></div></div>`;
 
@@ -730,6 +732,7 @@ function renderPrint() {
     <h1>Print the cards</h1>
     <p class="hint">The code is on the front, the year on the back. Printing shows the answers, so don't read along!</p>
     ${songPicker()}
+    ${ui.sets & 2 ? `<p class="helper flag-note">${FLAG}<span>Italian songs have this flag on the front, so you can leave them out when you play with international friends.</span></p>` : ""}
     <fieldset class="seg"><legend class="label">How many cards?</legend>
       ${seg("count", COUNTS.map((c) => [c, c ? String(c) : `All ${total}`]), ui.count, "count")}
       <p class="helper">60 is enough for up to 5 players or teams. Smaller sets are spread evenly over the years.</p></fieldset>

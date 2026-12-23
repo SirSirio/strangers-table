@@ -19,7 +19,7 @@ The rules of "put it in order" games are common property. Name, cassette look an
 
 Right place: keep the song. Exact year as well: 1 extra point. Everyone gets the same number of turns, and a tie means another round. Same year on either side counts as right.
 
-**Printed cards.** QR code on the front, year, title and artist on the back (colour = decade).
+**Printed cards.** QR code on the front, year, title and artist on the back (colour = decade). Italian songs have a small flag on the **front**, so they can be left out without seeing any answer (a white dot in black & white).
 - The cards page explains the rules as an animated scene (`renderHowTo`, `.hw-*`): one card goes through a whole turn, and you place it yourself. A step only changes `data-step`, CSS does the moving. The print page shows how the paper turns or folds (`sheetFigure`).
 - 6.2 cm (12 per page) or 4.7 cm (24 per page); 60, 120 or all cards.
 - Two-sided: the back page is mirrored, so choose "flip on long edge". Or one-sided: front and back next to each other, fold on the dotted line.

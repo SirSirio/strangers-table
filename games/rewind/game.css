@@ -1499,7 +1499,8 @@ textarea.input {
   overflow: hidden;
 }
 
-/* Front: a cassette, with the QR code between the reels. The same on every card, so it gives nothing away. */
+/* Front: a cassette, with the QR code between the reels. The same on every card, so it gives nothing away;
+   only Italian songs have a small flag, to sort them without seeing the answers. */
 .rc-front .rc-in {
   justify-content: space-between;
   padding: calc(var(--s) * 0.045);
@@ -1516,6 +1517,36 @@ textarea.input {
   font-size: calc(var(--s) * 0.098);
   line-height: 1;
   letter-spacing: -0.045em;
+}
+
+.rc-front .rc-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rc-flag {
+  flex: none;
+  width: calc(var(--s, 62mm) * 0.085);
+  height: calc(var(--s, 62mm) * 0.085);
+  border-radius: 50%;
+  border: calc(var(--s, 62mm) * 0.008) solid #16181b;
+  background: linear-gradient(90deg, #1f8a4f 34%, #fff 34% 66%, #d1342b 66%);
+}
+
+.mono .rc-flag {
+  border-color: #fff;
+  background: #fff;
+}
+
+.flag-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.flag-note .rc-flag {
+  --s: 260px;
 }
 
 .rc-mid {
