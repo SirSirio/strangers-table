@@ -1,6 +1,6 @@
 (() => {
 const { icon } = window.STIcons;
-const { PAIRS } = window.OW_DATA;
+const WORDS = window.OW_WORDS;
 
 const KEY_GAME = "st.ow.game.v1";
 const KEY_NAMES = "st.ow.names.v1";
@@ -65,7 +65,7 @@ function suggested(n) {
 
 let game = store.get(KEY_GAME, null);
 let view = "intro"; // intro | setup | game
-const opts = { level: "medium", sees: "word", imps: 1, blanks: 0, own: false, ...store.get(KEY_OPTS, {}) };
+const opts = { lang: "en", level: "medium", sees: "word", imps: 1, blanks: 0, own: false, ...store.get(KEY_OPTS, {}) };
 const ui = { names: store.get(KEY_NAMES, []), error: "", keep: false };
 
 const save = () => store.set(KEY_GAME, game);
@@ -86,11 +86,11 @@ function fitOdd() {
 }
 
 function newGame(names, scores = {}) {
-  const { level, sees, imps, blanks } = opts;
+  const { lang, level, sees, imps, blanks } = opts;
   game = {
     v: 1,
     players: names.map((name) => ({ id: uid(), name, score: scores[name] ?? 0 })),
-    opts: { level, sees, imps, blanks },
+    opts: { lang, level, sees, imps, blanks },
     roundNo: 0,
     phase: "pass",
     round: null,
@@ -100,14 +100,16 @@ function newGame(names, scores = {}) {
 
 // Words come back only when every pair of that level has been played on this phone.
 function drawPair() {
+  const { lang } = game.opts;
   const level = game.opts.level === "mix" ? pick(LEVELS) : game.opts.level;
+  const list = WORDS[lang][level];
   let used = store.get(KEY_USED, []);
-  const key = (p) => p[0];
-  let pool = PAIRS[level].filter((p) => !used.includes(key(p)));
+  const key = (p) => `${lang}:${p[0]}`;
+  let pool = list.filter((p) => !used.includes(key(p)));
   if (!pool.length) {
-    const again = PAIRS[level].map(key);
+    const again = list.map(key);
     used = used.filter((k) => !again.includes(k));
-    pool = PAIRS[level];
+    pool = list;
   }
   const pair = pick(pool);
   store.set(KEY_USED, [...used, key(pair)]);
@@ -195,8 +197,9 @@ const plain = (s) =>
     .toLowerCase()
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
+    .replace(/^l['’]/, "")
     .replace(/[^\p{L}\p{N} ]/gu, "")
-    .replace(/^(the|an|a) /, "")
+    .replace(/^((the|an|a|il|lo|la|i|gli|le|un|uno|una) )+/, "")
     .replace(/\s+/g, "");
 
 function distance(a, b) {
@@ -209,7 +212,7 @@ function distance(a, b) {
   return row[b.length];
 }
 
-const everyWord = new Set(LEVELS.flatMap((l) => PAIRS[l].flatMap((p) => [plain(p[0]), plain(p[1])])));
+const everyWord = new Set(Object.values(WORDS).flatMap((w) => LEVELS.flatMap((l) => w[l].flatMap((p) => [plain(p[0]), plain(p[1])]))));
 ["hostel", "planet"].forEach((w) => everyWord.add(w)); // one letter from a word in the list, but something else
 
 // Forgives typos and plurals, but never takes one word of the game for another (Hotel is not Hostel).
@@ -283,10 +286,10 @@ function renderBar() {
     <span class="bar-title">Round ${game.roundNo + 1}</span><span class="bar-spacer"></span>`;
 }
 
-const place = (label, text, { tag = "h1", cls = "" } = {}) => `
+const place = (label, text, { tag = "h1", cls = "", lang = "" } = {}) => `
   <div class="place ${cls}">
     <p class="place-label">${label}</p>
-    ${text === null ? `<span class="place-empty"></span>` : `<${tag} class="place-word">${esc(text)}</${tag}>`}
+    ${text === null ? `<span class="place-empty"></span>` : `<${tag} class="place-word" ${lang ? `lang="${lang}"` : ""}>${esc(text)}</${tag}>`}
   </div>`;
 
 /* ----- Intro ----- */
@@ -361,7 +364,7 @@ function segment(name, legend, choices, note) {
           )
           .join("")}
       </div>
-      <p class="helper">${note}</p>
+      ${note ? `<p class="helper">${note}</p>` : ""}
     </fieldset>`;
 }
 
@@ -408,6 +411,7 @@ function renderSetup() {
         : `<div class="empty">${icon("users")}<p>No one yet. You need at least ${MIN_PLAYERS} players, and you can count yourself.</p></div>`
     }
 
+    ${segment("lang", "Words in", [["en", "English"], ["it", "Italiano"]])}
     ${segment("level", "Difficulty", [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"], ["mix", "Mix"]], LEVEL_NOTES[opts.sees][opts.level])}
     ${segment("sees", "The impostor gets", [["word", "A close word"], ["hint", "Only a hint"]], SEES_NOTES[opts.sees])}
 
@@ -448,7 +452,7 @@ function renderWord() {
   const id = holder();
   const r = game.round;
   const role = roleOf(id);
-  const { sees, imps } = game.opts;
+  const { sees, imps, lang } = game.opts;
   const dealing = game.phase === "word";
   let card;
   let text;
@@ -456,10 +460,10 @@ function renderWord() {
     card = place("Your card is empty", null);
     text = "<h1>You're the Blank</h1> You have no word. Listen, bluff, and work out what they're all talking about.";
   } else if (role === "impostor" && sees === "hint") {
-    card = place("Your hint", r.hint, { tag: "p" });
+    card = place("Your hint", r.hint, { tag: "p", lang });
     text = "<h1>You're the impostor</h1> The others share a word, and this is a hint about it. Blend in, and don't say the hint.";
   } else {
-    card = place("Your word", role === "impostor" ? r.other : r.word);
+    card = place("Your word", role === "impostor" ? r.other : r.word, { lang });
     text =
       sees === "word" && imps
         ? "Someone at this table has a different word. It could be you."
@@ -588,7 +592,7 @@ function renderMissed() {
 
 function renderResult() {
   const r = game.round;
-  const { sees, imps } = game.opts;
+  const { sees, imps, lang } = game.opts;
   const winners = Object.keys(r.deltas).map(nameOf);
   const head = r.result === "table" ? "The regulars win" : `${listNames(winners)} ${winners.length > 1 ? "win" : "wins"}`;
   const why = {
@@ -605,8 +609,8 @@ function renderResult() {
       <p>${why}</p>
     </div>
     <div class="cards-shown">
-      ${place("The word", r.word, { tag: "p" })}
-      ${imps ? place(sees === "word" ? "The impostor's word" : "The hint", sees === "word" ? r.other : r.hint, { tag: "p", cls: "is-odd" }) : ""}
+      ${place("The word", r.word, { tag: "p", lang })}
+      ${imps ? place(sees === "word" ? "The impostor's word" : "The hint", sees === "word" ? r.other : r.hint, { tag: "p", cls: "is-odd", lang }) : ""}
     </div>
     <h2>Scores</h2>
     <ol class="scoreboard">${ranked

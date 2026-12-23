@@ -9,7 +9,7 @@ Party games for any table: friends, strangers, or both. One phone, works offline
 - **Fake Translation** (3 to 12 players). Someone shares a real word from their language, everyone else secretly writes a fake meaning, and the table tries to find the real one.
 - **Music Bingo** (2 to 60 players). One phone plays DJ with 328 hits from the 80s to the 2010s: 263 international and 65 Italian. Players join on their own phones with a 6-letter code, or play on printed cards. Games last 20, 30 or 45 songs (25 to 55 minutes), with 2 to 5 prizes, and printed cards never tie. A second game for the same evening uses other songs. Printed cards come in festive designs (Christmas jumper, candy cane, pandoro) or plain.
 - **Rewind** (2 to 8 players or teams). Hear 30 seconds of a mystery hit and place it in your line of songs by the year it came out. Pass one phone around, or print cards with a QR code on the front and the answer on the back. The clips come from Apple Music, so this one needs internet.
-- **Odd Word Out** (3 to 16 players). Everyone gets the same secret word, except the impostor, who gets a close word or a hint, and the Blank, who gets nothing. One clue each, then the table votes. Three difficulty levels.
+- **Odd Word Out** (3 to 16 players). Everyone gets the same secret word, except the impostor, who gets a close word or a hint, and the Blank, who gets nothing. One clue each, then the table votes. Three difficulty levels, words in English or Italian.
 - More coming: The Odd Artist, Somewhere Between, Find Someone Who.
 
 ## How it works

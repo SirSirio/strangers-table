@@ -12,7 +12,7 @@ Last updated: 23 December 2026
 
 ## Ready, not live yet
 
-- **Odd Word Out** (branch `claude/compassionate-cannon-7av4wx`): impostor game with a Blank (Mr. White), three difficulty levels. Waiting for the owner to try it and say "publish". Nobody has played it at a real table yet.
+- **Odd Word Out** (branch `claude/compassionate-cannon-7av4wx`): impostor game with a Blank (Mr. White), three difficulty levels, words in English or Italian. Waiting for the owner to try it and say "publish". Nobody has played it at a real table yet.
 
 ## Coming up
 

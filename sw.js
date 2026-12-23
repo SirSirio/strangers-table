@@ -30,6 +30,7 @@ const FILES = [
   "games/odd-word-out/game.css",
   "games/odd-word-out/game.js",
   "games/odd-word-out/words.js",
+  "games/odd-word-out/words-it.js",
   "games/rewind/",
   "games/rewind/index.html",
   "games/rewind/game.css",
