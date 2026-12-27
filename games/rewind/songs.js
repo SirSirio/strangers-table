@@ -459,6 +459,12 @@ const LIST = [
   ["M8K", "Due vite", "Marco Mengoni", 2023, 1, 0, 1669050237, "AudioPreview221/v4/5c/f3/2d/5cf32d0d-a4ea-6ec4-8723-f1c2f7ec5026/mzaf_2444701734147232329.plus.aac.p.m4a"],
   ["MNQ", "Tuta gold", "Mahmood", 2024, 1, 0, 1729480329, "AudioPreview211/v4/b2/ad/b5/b2adb5f8-7ee9-38e9-017a-821c5d4d8d2e/mzaf_8459861724543438202.plus.aac.p.m4a"],
   ["W9Z", "Volevo essere un duro", "Lucio Corsi", 2025, 1, 0, 1801968487, "AudioPreview221/v4/66/79/80/6679809e-09c2-c3ab-3209-c7a0115239bb/mzaf_8876127897123138166.plus.aac.p.m4a"],
+  ["HE5", "Blue Suede Shoes", "Carl Perkins", 1956, 0, 0, 1626911509, "AudioPreview122/v4/73/56/cd/7356cdde-ad5e-b8b5-e016-277ec4b613ad/mzaf_18429635903537897453.plus.aac.p.m4a"],
+  ["MVN", "Heartbreak Hotel", "Elvis Presley", 1956, 0, 0, 388127857, "AudioPreview221/v4/29/48/54/294854a7-c268-ef20-1d01-fdc80b23f0eb/mzaf_12849498679262522244.plus.aac.p.m4a"],
+  ["Q9Z", "All I Have to Do Is Dream", "The Everly Brothers", 1958, 0, 0, 1713792891, "AudioPreview221/v4/63/7a/9f/637a9ffc-9280-81f2-d2a8-6a12e104fd6e/mzaf_5135294030501360294.plus.aac.p.m4a"],
+  ["4KA", "Banana Boat (Day-O)", "Harry Belafonte", 1956, 0, 0, 267251593, "AudioPreview211/v4/69/71/80/6971800c-4794-1014-2276-a35129ce153e/mzaf_4862972486287861157.plus.aac.p.m4a"],
+  ["2AZ", "Fever", "Peggy Lee", 1958, 0, 0, 715591830, "AudioPreview211/v4/9f/a9/41/9fa941a7-8a7c-4551-cc87-ce9cc2f61d88/mzaf_7155228248622065020.plus.aac.p.m4a"],
+  ["NDE", "Que Sera, Sera", "Doris Day", 1956, 0, 0, 192656127, "AudioPreview211/v4/08/f1/26/08f126e9-981d-6d61-378a-99df3203e3a8/mzaf_5592071414555059108.plus.aac.p.m4a"],
 ];
 
 const decadeOf = (year) => [4, 5, 6, 7, 0, 1, 2, 3, 8][Math.floor(year / 10) - 194];

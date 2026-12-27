@@ -113,6 +113,7 @@ const STATUS = {
 
 function setClip(state) {
   clip.state = state;
+  document.body.dataset.clip = state;
   const demo = document.querySelector(".hw-play");
   if (demo) {
     const on = state === "playing" || state === "loading";
@@ -260,7 +261,7 @@ function lockIn() {
   if (right) addSorted(p.line, song.id);
   if (exact && right) p.stars++;
   if (!right && game.mode === "team") game.lives--;
-  game.result = { right, exact: exact && right, guess: ui.exact };
+  game.result = { right, exact: exact && right, guess: ui.exact, slot: ui.slot };
   save();
 }
 
@@ -273,6 +274,7 @@ function isOver() {
 }
 
 function nextTurn() {
+  document.querySelectorAll(".confetti").forEach((bit) => bit.remove());
   if (isOver()) {
     const best = Math.max(...game.players.map(points));
     game.winners = game.mode === "team" ? [] : game.players.filter((p) => points(p) === best).map((p) => p.name);
@@ -281,6 +283,7 @@ function nextTurn() {
     stopClip();
     save();
     go("end");
+    if (onTable() && (game.mode !== "team" || points(game.players[0]) >= game.goal)) confetti(root.querySelector(".winner-icon"), 90, 200);
     return;
   }
   game.turn = (game.turn + 1) % game.players.length;
@@ -339,7 +342,7 @@ function renderIntro() {
     </ol>
     <div class="actions">
       ${live ? `<button class="btn btn-primary btn-block" data-action="resume">Back to your game ${icon("arrow-right")}</button>` : ""}
-      <button class="btn ${live ? "btn-ghost" : "btn-primary"} btn-block" data-action="go-setup">${icon("device-mobile")} Play on this phone</button>
+      <button class="btn ${live ? "btn-ghost" : "btn-primary"} btn-block" data-action="go-setup">${icon("device-mobile")} ${wide.matches ? "Play on this computer" : "Play on this phone"}</button>
       <button class="btn btn-ghost btn-block" data-action="go-cards">${icon("qr-code")} Play with printed cards</button>
       <p class="helper center">The clips need internet.</p>
     </div>`;
@@ -448,7 +451,144 @@ function slotLabel(line, i) {
   return y(i - 1) === y(i) ? `Also ${y(i)}` : `Between ${y(i - 1)} and ${y(i)}`;
 }
 
+/* ----- The table: how a game looks on a computer -----
+   The cards lie next to each other on a green table, oldest on the left. A card keeps its data-key when the screen
+   changes, so move() can let it travel from its old place to the new one. */
+
+const wide = matchMedia("(min-width: 900px) and (min-height: 480px)");
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const onTable = () => wide.matches && ["turn", "result", "end"].includes(view);
+
+const mysteryFace = `<div class="tc-front"><b>Rewind</b><span>${REEL}<i>?</i>${REEL}</span></div>`;
+const yearFace = (s) => `<div class="tc-back d${s.decade}"><b>${s.year}</b><strong>${esc(s.title)}</strong><small>${esc(s.artist)}</small></div>`;
+const tableCard = (id) => `<li class="tc" data-key="${id}">${yearFace(byId.get(id))}</li>`;
+const hiddenCard = (tag = "li") => `<${tag} class="tc is-hero" data-key="${game.song}">${mysteryFace}</${tag}>`;
+
+// Every line at a glance. The years are short, because eight of them have to fit.
+function board() {
+  const small = game.players.length > 4;
+  // What just changed waits until the card has turned over.
+  const late = (p) => view === "result" && game.result?.right && p === player();
+  return `<ul class="board" style="--cols:${small ? 4 : game.players.length}">${game.players
+    .map((p, i) => `<li class="${p.team === undefined ? "" : `t${p.team}`} ${i === game.turn && !game.done ? "is-up" : ""}"><p>${teamDot(p.team)}<b>${esc(p.name)}</b><span class="${late(p) ? "is-late" : ""}">${game.mode === "team" ? scoreOf(p) : `${points(p)}<small> / ${game.goal}</small>`}</span></p>
+      ${small ? "" : `<div>${p.line.map((id) => `<i class="d${byId.get(id).decade} ${late(p) && id === game.song ? "is-late" : ""}">${String(byId.get(id).year).slice(2)}</i>`).join("")}${[...Array(p.stars)].map((_, k) => `<i class="is-star ${late(p) && game.result.exact && k === p.stars - 1 ? "is-late" : ""}">+1</i>`).join("")}</div>`}</li>`)
+    .join("")}</ul>`;
+}
+
+function tableLine() {
+  const p = player();
+  const gap = (i) =>
+    ui.slot === i
+      ? hiddenCard()
+      : `<li class="gap"><button type="button" data-action="slot" data-i="${i}" aria-label="${slotLabel(p.line, i)}">${icon("plus")}</button></li>`;
+  return `<ol class="table-line" style="--n:${p.line.length + 1}">${gap(0)}${p.line.map((id, i) => tableCard(id) + gap(i + 1)).join("")}</ol>`;
+}
+
+const tablePile = (withCard) =>
+  `<div class="pile" aria-hidden="true"><div class="tc">${mysteryFace}</div><div class="tc">${mysteryFace}</div>${withCard ? hiddenCard("div") : ""}</div>`;
+
+const tableActions = () => `<div class="table-actions">
+    <label class="exact" for="exact"><span>Know the exact year? <span class="opt">1 extra point</span></span>
+      <input class="input" id="exact" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Year" value="${esc(ui.exact)}"></label>
+    <button class="btn btn-primary" data-action="lock" ${ui.slot === null ? "disabled" : ""}>${ui.slot === null ? "Pick a place in the line" : `Lock it in: ${slotLabel(player().line, ui.slot).toLowerCase()}`}</button>
+    <button class="btn btn-text" data-action="skip">Skip this song</button>
+  </div>`;
+
+function tableTurn() {
+  const p = player();
+  return `${board()}
+    <section class="felt">
+      <div class="felt-top">
+        <div class="felt-say"><h1>${game.mode === "team" ? "What year is this?" : `${teamDot(p.team)}${esc(p.name)}'s turn`}</h1>
+          <p>${holder(p) ? `<b>${esc(holder(p))}</b> decides. The whole team can help.` : "Play the song, then tap a place in the line."}</p></div>
+        ${tape(game.song, "Mystery song")}
+        ${tablePile(ui.slot === null)}
+      </div>
+      ${tableLine()}
+      ${tableActions()}
+    </section>`;
+}
+
+function tableResult(line, next) {
+  const r = game.result;
+  const p = player();
+  const s = byId.get(game.song);
+  const hero = `<li class="tc is-hero is-reveal ${r.right ? "is-right" : "is-wrong"}" data-key="${s.id}"><div class="tc-turn">${mysteryFace}${yearFace(s)}</div><span class="tc-mark">${icon(r.right ? "check" : "x")}</span></li>`;
+  let cards;
+  if (r.right) cards = p.line.map((id) => (id === s.id ? hero : tableCard(id))).join("");
+  else {
+    let home = p.line.findIndex((id) => byId.get(id).year > s.year);
+    if (home < 0) home = p.line.length;
+    const at = r.slot ?? home;
+    cards = [...p.line, null].map((id, i) => `${i === home && at !== home ? `<li class="home"><span>${s.year}</span></li>` : ""}${i === at ? hero : ""}${id ? tableCard(id) : ""}`).join("");
+  }
+  return `${board()}
+    <section class="felt" data-right="${r.right}">
+      <div class="felt-top">
+        <div class="felt-say is-late"><p class="verdict" tabindex="-1" role="status">${line}</p>${credit(s)}</div>
+        <div class="is-late">${answer(s)}</div>
+        ${tablePile(false)}
+      </div>
+      <ol class="table-line is-result" style="--n:${p.line.length + (r.right ? 0 : 1)}">${cards}</ol>
+      <div class="table-actions"><button class="btn btn-primary" data-action="next">${next} ${icon("arrow-right")}</button></div>
+    </section>`;
+}
+
+// Runs an update and lets every card travel to its new place. New cards are dealt one after the other.
+function move(update) {
+  const old = new Map([...root.querySelectorAll("[data-key]")].map((el) => [el.dataset.key, el.getBoundingClientRect()]));
+  update();
+  if (calm.matches || !onTable()) return;
+  let fresh = 0;
+  for (const el of root.querySelectorAll("[data-key]")) {
+    const was = old.get(el.dataset.key);
+    const is = el.getBoundingClientRect();
+    const hero = el.classList.contains("is-hero");
+    if (!was) {
+      const from = hero ? "translate(0, -30px) rotate(-8deg)" : "translate(0, 40px) rotate(3deg)";
+      el.animate([{ transform: from, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 460, delay: hero ? 260 : 45 * fresh++, easing: "cubic-bezier(0.2, 0.9, 0.3, 1.15)", fill: "backwards" });
+      continue;
+    }
+    const dx = was.left + was.width / 2 - is.left - is.width / 2;
+    const dy = was.top + was.height / 2 - is.top - is.height / 2;
+    const k = was.width / is.width;
+    if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(k - 1) < 0.01) continue;
+    const steps = [{ transform: `translate(${dx}px, ${dy}px) scale(${k})` }, { transform: "none" }];
+    // The card in your hand is lifted on its way.
+    if (hero) steps.splice(1, 0, { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 34}px) scale(${(k + 1) / 2 + 0.1}) rotate(${dx > 0 ? -5 : 5}deg)`, offset: 0.5 });
+    el.animate(steps, { duration: hero ? 560 : 420, easing: hero ? "ease-in-out" : "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+  }
+}
+
+function confetti(from, count, delay = 0) {
+  if (calm.matches || !from) return;
+  const box = from.getBoundingClientRect();
+  for (let i = 0; i < count; i++) {
+    const bit = document.createElement("i");
+    bit.className = `confetti d${i % 9}`;
+    bit.style.left = `${box.left + box.width / 2}px`;
+    bit.style.top = `${box.top + box.height / 2}px`;
+    document.body.append(bit);
+    const angle = Math.random() * Math.PI * 2;
+    const far = 90 + Math.random() * (count > 40 ? 420 : 150);
+    const x = Math.cos(angle) * far;
+    const y = Math.sin(angle) * far * 0.8 - 70;
+    const spin = Math.random() * 720 - 360;
+    bit.animate(
+      [
+        { transform: "translate(-50%, -50%) scale(0.4)", opacity: 1 },
+        { transform: `translate(${x}px, ${y}px) rotate(${spin / 2}deg)`, opacity: 1, offset: 0.45, easing: "ease-in" },
+        { transform: `translate(${x * 1.15}px, ${y + 240}px) rotate(${spin}deg)`, opacity: 0 },
+      ],
+      { duration: 1300 + Math.random() * 700, delay, easing: "cubic-bezier(0.1, 0.8, 0.3, 1)", fill: "both" }
+    ).onfinish = () => bit.remove();
+  }
+}
+
+wide.addEventListener("change", () => ["turn", "result", "end", "intro"].includes(view) && render({ keepScroll: true }));
+
 function renderTurn() {
+  if (wide.matches) return tableTurn();
   const p = player();
   const slot = (i) => `<li><button class="slot" type="button" data-action="slot" data-i="${i}" aria-pressed="${ui.slot === i}">${ui.slot === i ? "Here: " : ""}${slotLabel(p.line, i)}</button></li>`;
   return `
@@ -479,6 +619,7 @@ function renderResult() {
   const next = game.players[(game.turn + 1) % game.players.length];
   const nextHolder = holder(next, game.round + (game.turn === game.players.length - 1 ? 1 : 0));
   const line = r.right ? (r.exact ? "Exact year! 2 points." : "Right! The song is yours.") : game.mode === "team" ? (game.lives ? `Wrong place. ${plural(game.lives, "life", "lives")} left.` : "Wrong place. That was the last life.") : "Wrong place. The song is gone.";
+  if (wide.matches) return tableResult(line, over ? "See how it ended" : game.mode === "team" ? "Next song" : `Next: ${nextHolder ? `${esc(nextHolder)}, ` : ""}${esc(next.name)}`);
   return `
     <p class="verdict" tabindex="-1" role="status">${icon(r.right ? "check-circle" : "x")} ${line}</p>
     ${answer(byId.get(game.song))}
@@ -497,7 +638,8 @@ function renderEnd() {
     <div class="winner"><span class="winner-icon">${icon(team && !won ? "cassette-tape" : "trophy")}</span>
       <p class="kicker">${team ? (won ? "You made it" : "Out of lives") : "Winner"}</p>
       <h1>${team ? `${points(p)} points` : esc(game.winners[0])}</h1>${sorted[0].members?.length ? `<p class="winner-names">${esc(sorted[0].members.join(", "))}</p>` : ""}</div>
-    ${team ? `<h2>Your line</h2><ol class="line">${p.line.map((id) => songRow(id)).join("")}</ol>` : `<ol class="ranking">${sorted.map((x) => `<li><span>${teamDot(x.team)}${esc(x.name)}</span><span>${plural(points(x), "point")}</span></li>`).join("")}</ol>`}
+    ${wide.matches ? board() : ""}
+    ${team ? `<h2>Your line</h2><ol class="line">${p.line.map((id) => songRow(id)).join("")}</ol>` : wide.matches && sorted.length <= 4 ? "" : `<ol class="ranking">${sorted.map((x) => `<li><span>${teamDot(x.team)}${esc(x.name)}</span><span>${plural(points(x), "point")}</span></li>`).join("")}</ol>`}
     <div class="actions"><button class="btn btn-primary btn-block" data-action="again">Play again ${icon("arrow-right")}</button><button class="btn btn-ghost btn-block" data-action="go-setup">Change the game</button></div>`;
 }
 
@@ -787,6 +929,7 @@ async function printCards() {
 const screens = { intro: renderIntro, setup: renderSetup, turn: renderTurn, result: renderResult, end: renderEnd, mystery: renderMystery, code: renderCode, cards: renderCards, how: renderHow, print: renderPrint };
 
 function render({ focus, keepScroll } = {}) {
+  document.body.classList.toggle("is-table", onTable());
   bar.innerHTML = renderBar();
   root.innerHTML = `<div class="screen" data-screen="${view}">${screens[view]()}</div>`;
   if (keepScroll) root.firstElementChild.style.animation = "none";
@@ -801,8 +944,10 @@ function render({ focus, keepScroll } = {}) {
 
 function go(v, opts) {
   if (!["turn", "result", "mystery"].includes(v)) stopClip();
-  view = v;
-  render(opts);
+  move(() => {
+    view = v;
+    render(opts);
+  });
 }
 
 const dialog = document.getElementById("confirm");
@@ -918,13 +1063,21 @@ const actions = {
   },
   slot: (el) => {
     ui.slot = Number(el.dataset.i);
-    render({ focus: `[data-action="slot"][data-i="${ui.slot}"]`, keepScroll: true });
+    if (!onTable()) return render({ focus: `[data-action="slot"][data-i="${ui.slot}"]`, keepScroll: true });
+    // Only the line, the pile and the buttons change, so the cassette keeps turning.
+    move(() => {
+      root.querySelector(".table-line").outerHTML = tableLine();
+      root.querySelector(".pile").outerHTML = tablePile(false);
+      root.querySelector(".table-actions").outerHTML = tableActions();
+    });
+    root.querySelector('[data-action="lock"]').focus({ preventScroll: true });
   },
   lock: () => {
     if (ui.slot === null || game.result) return;
     lockIn();
     if (navigator.vibrate) navigator.vibrate(game.result.right ? [30, 50, 30] : 120);
     go("result", { focus: ".verdict" });
+    if (onTable() && game.result.right) confetti(root.querySelector(".tc.is-hero"), game.result.exact ? 40 : 18, 950);
   },
   skip: () => {
     game.deck.unshift(game.song);
@@ -933,7 +1086,7 @@ const actions = {
     ui.exact = "";
     stopClip();
     save();
-    render();
+    go("turn");
   },
   next: () => nextTurn(),
   show: () => {

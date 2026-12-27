@@ -13,6 +13,7 @@ node tools/test/odd-words.js    # Odd Word Out: no word twice, no hint that give
 node tools/test/odd-word-out.js # Odd Word Out: full rounds with random votes, points, guesses, pictures
 node tools/test/rewind-teams.js # Rewind in teams: names, whose turn it is, play again
 node tools/test/rewind-decades.js # 40s to 2020s, 3 teams of 3 on a computer, printed sets unchanged
+node tools/test/rewind-table.js   # the table on a computer: fits without scrolling, answers, reload, resize
 node tools/test/rewind-howto.js # the animated rules: right and wrong place, no jumping buttons, clip
 python3 tools/test/rewind-qr.py # scans the printed codes, checks the right answer is behind each
 python3 tools/test/clips.py     # asks Apple for every clip
