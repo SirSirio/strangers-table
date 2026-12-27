@@ -4,7 +4,7 @@ Folder: `games/rewind/`. Hear a mystery song, place it in your line by the year 
 
 | File | Job |
 |---|---|
-| `songs.js` | 324 songs: `[code, title, artist, year, 0 int / 1 ita, single year, Apple track id, clip]` |
+| `songs.js` | 453 songs: `[code, title, artist, year, 0 int / 1 ita, single year, Apple track id, clip]` |
 | `game.js` | Phone game, mystery player for cards, card printing |
 | `assets/js/qrcode.js` | QR code maker (MIT), also used by the home page |
 
@@ -16,6 +16,8 @@ The rules of "put it in order" games are common property. Name, cassette look an
 - **Solo:** 2 to 8 players, each with their own line, first to 5, 8 or 10 points.
 - **Teams:** 2 to 4 teams (red, blue, green, yellow), one line per team. Names are optional, up to 24. New names go to the smallest team, a tap moves a name to the next team, "Mix the teams" shuffles. With names, the app says who in the team holds the phone, taking turns. In the code this is mode `teams`; `team` is the older Together mode.
 - **Together:** one line for everybody, 3 lives.
+- **Decades (since 27 December 2026):** 1940s to 2020s. A phone game takes at most 30 songs per decade, a new pick each time (`gamePool`), so no decade takes over. `mask` is for phone games, `printMask` for printing: it starts with the first 324 songs, and `rewind-decades.js` checks that the printed sets of 60 and 120 never change.
+- The years of the 1940s-70s and 2020s songs were set by hand and only partly checked against MusicBrainz and Apple, less carefully than the first 324.
 
 Right place: keep the song. Exact year as well: 1 extra point. Everyone gets the same number of turns, and a tie means another round. Same year on either side counts as right.
 

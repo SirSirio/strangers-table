@@ -1,6 +1,6 @@
 (() => {
 const { icon } = window.STIcons;
-const { SONGS, SETS, DECADES } = window.RW_DATA;
+const { SONGS, SETS, DECADES, DECADE_ORDER, decadeOf } = window.RW_DATA;
 
 // Printed cards carry this address in their QR code. If the site ever moves, printed cards stop working.
 const HOME = "https://sirsirio.github.io/strangers-table/games/rewind/";
@@ -59,7 +59,8 @@ const ui = {
   people: store.get(KEY_PEOPLE, []), // [{ name, team }]
   nameError: "",
   sets: 3,
-  mask: 15,
+  mask: 511, // decades in a phone game: all of them
+  printMask: 15, // decades to print: the first cards were printed from the 80s to the 2010s
   goal: 8,
   slot: null,
   exact: "",
@@ -76,7 +77,17 @@ const ui = {
 ui.teams = Math.max(2, ...ui.people.map((x) => x.team + 1));
 const save = () => store.set(KEY, game);
 
-const poolFor = () => SONGS.filter((s) => ui.sets & (1 << s.set) && ui.mask & (1 << s.decade));
+const maskKey = () => (view === "print" ? "printMask" : "mask");
+const poolFor = () => SONGS.filter((s) => ui.sets & (1 << s.set) && ui[maskKey()] & (1 << s.decade));
+// About how many songs a game goes through.
+const needed = () => (ui.mode === "team" ? ui.goal + LIVES + 10 : Math.max(30, sideCount() * (ui.goal + 2)));
+// Some decades have three times as many songs. At most 30 of each, a new pick every game, so no decade takes over.
+const PER_DECADE = 30;
+function gamePool() {
+  const all = poolFor();
+  const even = DECADES.flatMap((_, d) => shuffle(all.filter((s) => s.decade === d)).slice(0, PER_DECADE));
+  return (even.length >= needed() * 1.5 ? even : all).map((s) => s.id);
+}
 const player = () => game.players[game.turn];
 const points = (p) => p.line.length + p.stars;
 const sideCount = () => (ui.mode === "teams" ? ui.teams : ui.names.length);
@@ -227,7 +238,7 @@ function draw() {
   return game.deck.pop();
 }
 
-function newGame(pool = poolFor().map((s) => s.id)) {
+function newGame(pool = gamePool()) {
   const team = ui.mode === "team";
   const sides =
     ui.mode === "teams"
@@ -313,7 +324,7 @@ const songPicker = () => `
   </fieldset>
   <fieldset class="speakers">
     <legend class="label">Which decades?</legend>
-    <div class="chip-row">${DECADES.map((l, i) => chip("checkbox", "mask", 1 << i, ui.mask & (1 << i), "mask", `${l} <small>${SONGS.filter((s) => s.decade === i && ui.sets & (1 << s.set)).length}</small>`)).join("")}</div>
+    <div class="chip-row">${DECADE_ORDER.map((i) => chip("checkbox", "mask", 1 << i, ui[maskKey()] & (1 << i), "mask", `${DECADES[i]} <small>${SONGS.filter((s) => s.decade === i && ui.sets & (1 << s.set)).length}</small>`)).join("")}</div>
   </fieldset>`;
 
 function renderIntro() {
@@ -336,7 +347,7 @@ function renderIntro() {
 
 function setupNote() {
   const n = poolFor().length;
-  const need = ui.mode === "team" ? ui.goal + LIVES + 10 : Math.max(30, sideCount() * (ui.goal + 2));
+  const need = needed();
   if (!ui.sets) return "Pick at least one kind of song.";
   if (!ui.mask) return "Pick at least one decade.";
   if (n < need) return `Only ${plural(n, "song")}, and this game needs about ${need}. Add a decade or play to fewer.`;
@@ -537,7 +548,6 @@ const STEPS = [
   ["Know the exact year?", "Say it out loud before you turn the card over. If you're right, take an extra card from the pile as a point."],
   ["First to 8 cards wins", "Finish the round, so everyone gets the same number of turns. In a team, talk it over and take turns with the phone."],
 ];
-const decadeOf = (y) => Math.min(3, Math.floor((y - 1980) / 10));
 const yearCard = (y, cls = "", style = "") => `<div class="hw-card hw-year d${decadeOf(y)} ${cls}" style="${style}">${y}</div>`;
 
 function demoText() {
@@ -861,7 +871,7 @@ const actions = {
   sides: pick("sides"),
   look: pick("look"),
   set: flip("sets"),
-  mask: flip("mask"),
+  mask: (el) => flip(maskKey())(el),
   remove: (el) => {
     ui.names.splice(Number(el.dataset.i), 1);
     store.set(KEY_NAMES, ui.names);

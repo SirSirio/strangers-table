@@ -1,6 +1,6 @@
 // Offline support: everything is cached on first visit so games work without Wi-Fi.
 // Bump VERSION whenever you deploy changes, so phones pick up the new files.
-const VERSION = "st-v13";
+const VERSION = "st-v14";
 
 const FILES = [
   "./",

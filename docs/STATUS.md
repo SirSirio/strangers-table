@@ -1,13 +1,13 @@
 # Status
 
-Last updated: 23 December 2026
+Last updated: 27 December 2026
 
 ## Live now
 
 - **Home page** with a **Share** button: big QR code, share sheet, copy link. Works offline.
 - **Fake Translation**
 - **Music Bingo**: 328 songs, song list version 5, 6-character codes, printed cards in festive designs, spoiler-free "Save playlist". Since 23 December 2026: 20, 30 or 45 songs with the time shown, no ties between printed cards, and "Make game 2" with other songs. "Play in my music app" shares the song to Metrolist, with a direct link for all 328 songs
-- **Rewind** (since 23 December 2026): hear a mystery song, place it in your line by year. Phone game plus printable QR cards. 324 songs. Team mode, animated rules on the cards page and behind every scanned card, pictures of how the paper turns or folds. Italian cards have a small flag on the front.
+- **Rewind** (since 23 December 2026): hear a mystery song, place it in your line by year. Phone game plus printable QR cards. Since 27 December 2026 the songs go from the 1940s to 2025. Printing still starts with the 80s to 2010s chosen, so the same choices give the same cards as before. Team mode, animated rules on the cards page and behind every scanned card, pictures of how the paper turns or folds. Italian cards have a small flag on the front.
   - First thing to do: the owner checks a clip on a real phone and scans one printed sheet, before printing and laminating the rest.
 - **Odd Word Out** (since 23 December 2026): impostor game with a Blank (Mr. White), three difficulty levels, words in English or Italian.
   - Not played at a real table yet. Collect the pairs that feel wrong and fix them: these words can change at any time.
